@@ -43,9 +43,27 @@
           </div>
           <div class="stage-rule">
             <p class="stage-goal"><span id="goal-label" hidden>目標</span><span id="rule"></span></p>
-            <span id="case-context" hidden></span>
+            <div class="stage-test-status">
+              <span id="case-context" hidden></span>
+              <div id="case-gauge" role="progressbar" aria-label="通過したケース数" aria-valuemin="0" hidden>
+                <span id="case-gauge-fill" aria-hidden="true"></span>
+                <span id="case-gauge-label" aria-hidden="true"></span>
+              </div>
+              <div id="case-verdict" hidden></div>
+            </div>
           </div>
           <p id="tutorial-guide" hidden></p>
+          <section id="failed-case" aria-labelledby="failed-case-title" hidden>
+            <div id="failed-case-header">
+              <h2 id="failed-case-title"></h2>
+              <button type="button" id="case-replay">このケースを試す</button>
+            </div>
+            <p id="failed-case-detail"></p>
+            <dl>
+              <dt id="failed-case-start-label">初期値</dt><dd id="failed-case-start"></dd>
+              <dt>目標</dt><dd id="failed-case-goal"></dd>
+            </dl>
+          </section>
         </header>
         <div class="tape-block" id="tape-block">
           <div class="tape-line"><span title="実行中のテープ" aria-hidden="true">▸</span><div id="tape" class="cells" role="group" aria-label="現在のテープ。ドラッグまたは左右キーで表示範囲を移動" tabindex="0"></div></div>
@@ -104,24 +122,7 @@
       </section>
       <p id="io-example" hidden></p>
       <p id="sandbox-output-line" hidden><span>出力</span><output id="sandbox-output" aria-live="off"></output></p>
-      <section id="case-result" aria-label="テストケース判定" hidden>
-        <div id="case-verdict" hidden></div>
-        <div id="case-gauge" role="progressbar" aria-label="通過したケース数" aria-valuemin="0" hidden>
-          <span id="case-gauge-fill" aria-hidden="true"></span>
-          <span id="case-gauge-label" aria-hidden="true"></span>
-        </div>
-      </section>
       <p id="status" role="status"></p>
-      <section id="failed-case" aria-labelledby="failed-case-title" hidden>
-        <div id="failed-case-header">
-          <h2 id="failed-case-title"></h2>
-          <button type="button" id="case-replay">このケースを試す</button>
-        </div>
-        <dl>
-          <dt id="failed-case-start-label">初期値</dt><dd id="failed-case-start"></dd>
-          <dt>目標</dt><dd id="failed-case-goal"></dd>
-        </dl>
-      </section>
       <p id="warning" role="status"></p>
     </div>
   </main>
@@ -142,6 +143,12 @@
     <label><input type="checkbox" id="warn-toggle"> ゼロ保証の警告</label>
     <label><input type="checkbox" id="instant-toggle"> 命令をまとめて実行</label>
     <label><input type="checkbox" id="sound-toggle"> 効果音</label>
+    <section class="debug-settings" aria-label="進捗">
+      <button type="button" id="reset-progress">ゲームの進捗をリセット</button>
+    </section>
+    <section class="debug-settings" aria-label="デバッグ">
+      <button type="button" id="debug-clear-all">全ステージをクリア済みにする</button>
+    </section>
   </dialog>
   <div id="completion-banner" role="status" aria-live="polite" hidden>
     <span class="completion-panel" id="completion-label"></span>

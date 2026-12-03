@@ -1,8 +1,8 @@
 "use strict";
 
-(() => {
+(async () => {
   const { TAPE_PAGE_SIZE, compile, createMachine, advance, matches, readCell, writeCell, exportBrainfuck } = window.Tape8Core;
-  const { stages, builtins } = window.Tape8Stages;
+  const { stages, builtins } = await window.Tape8Stages;
   const byId = id => document.getElementById(id);
   const source = byId("source");
   const copyButton = byId("copy-bf");
@@ -58,7 +58,6 @@
   const tapeBlock = byId("tape-block");
   const clearBurst = byId("clear-burst");
   const caseContext = byId("case-context");
-  const caseResult = byId("case-result");
   const caseVerdict = byId("case-verdict");
   const caseGauge = byId("case-gauge");
   const caseGaugeFill = byId("case-gauge-fill");
@@ -67,6 +66,7 @@
   const replayButton = byId("case-replay");
   let failedCase = null;
   let replayCase = null;
+  let failedDetail = "";
   const libraryArea = byId("library-area");
   const libraryShelf = byId("library");
   const contractPanel = byId("contract");
@@ -118,8 +118,8 @@
   const save = mergeOldDrafts(readSave());
   const sandbox = save.sandbox ??= { draft: "", start: "", input: "" };
   let inSandbox = save.view === "sandbox";
-  const legacyIntroCleared = ["store", "tutorial"].some(id => save.normal[id]?.solutions?.length);
-  const resumeCopy = Boolean(save.normal.erase?.solutions?.length
+  let legacyIntroCleared = ["store", "tutorial"].some(id => save.normal[id]?.solutions?.length);
+  let resumeCopy = Boolean(save.normal.erase?.solutions?.length
     && (save.stage === "copy" || save.normal.copy?.draft || save.normal.copy?.solutions?.length));
   const allCleared = () => stages.every(clearedForProgress);
   let stageIndex = stages.findIndex(stage => stage.id === save.stage);
@@ -135,6 +135,7 @@
   let activeCharacter = -1;
   let soundContext;
   let clearTimer;
+  let celebrationTimer;
 
   function store() {
     try {
@@ -200,6 +201,7 @@
     status.textContent = message;
     status.dataset.kind = kind;
     clearTimeout(clearTimer);
+    clearTimeout(celebrationTimer);
     tapeBlock.classList.remove("solved");
     clearBurst.hidden = true;
   }
@@ -216,24 +218,10 @@
     }
   }
 
-  function playClearSound(completed) {
-    const notes = [
-      [110, 0, .16, .14, "sine"],
-      [523.25, .035, .14, .095, "triangle"],
-      [659.25, .10, .16, .087, "triangle"],
-      [783.99, .17, .19, .082, "triangle"],
-      [1046.5, .25, .35, .09, "triangle"],
-      [1318.5, .25, .29, .04, "sine"]
-    ];
-    if (completed) {
-      notes.push(
-        [783.99, .38, .48, .075, "triangle"],
-        [1046.5, .48, .48, .08, "triangle"],
-        [1318.5, .54, .49, .065, "triangle"],
-        [1567.98, .60, .53, .045, "sine"]
-      );
-    }
-    playNotes(notes);
+  function playClearSound() {
+    if (save.sound === false) return;
+    seikaiSound.currentTime = 0;
+    seikaiSound.play().catch(error => console.warn("正解効果音を再生できませんでした:", error));
   }
 
   function playNotes(notes) {
@@ -255,16 +243,44 @@
     return true;
   }
 
-  function celebrate(completed) {
-    clearBurst.hidden = false;
-    tapeBlock.classList.add("solved");
-    playClearSound(completed);
-    clearTimer = setTimeout(() => { clearBurst.hidden = true; }, 1200);
-    if (completed) {
-      completionBanner.hidden = false;
-      byId("completion-label").textContent = "全ステージクリア！";
-      setTimeout(() => { completionBanner.hidden = true; }, 2700);
+  const functionSound = new Audio("assets/sounds/function.mp3");
+  const seikaiSound = new Audio("assets/sounds/seikai.mp3");
+  const waitingSound = new Audio("assets/sounds/waiting.mp3");
+  waitingSound.preload = "auto";
+  waitingSound.loop = true;
+  waitingSound.load();
+  function syncWaitingSound() {
+    if (playback && save.sound !== false) {
+      if (waitingSound.paused) {
+        waitingSound.play().catch(error => console.warn("待機効果音を再生できませんでした:", error));
+      }
+    } else if (!waitingSound.paused) {
+      waitingSound.pause();
+      waitingSound.currentTime = 0;
     }
+  }
+
+  function playFunctionSound() {
+    if (save.sound === false) return false;
+    functionSound.currentTime = 0;
+    functionSound.play().catch(error => console.warn("関数効果音を再生できませんでした:", error));
+    return true;
+  }
+
+  function celebrate(completed) {
+    clearTimeout(celebrationTimer);
+    clearTimeout(clearTimer);
+    celebrationTimer = setTimeout(() => {
+      clearBurst.hidden = false;
+      tapeBlock.classList.add("solved");
+      playClearSound();
+      clearTimer = setTimeout(() => { clearBurst.hidden = true; }, 1200);
+      if (completed) {
+        completionBanner.hidden = false;
+        byId("completion-label").textContent = "全ステージクリア！";
+        setTimeout(() => { completionBanner.hidden = true; }, 2700);
+      }
+    }, 350);
   }
 
   function renderTile(label, kind, count) {
@@ -742,10 +758,7 @@
       contractContent.hidden = false;
       contractPanel.scrollTop = 0;
     }
-    if (sound && soundedContract !== name && playNotes([
-      [820, 0, .056, .045, "sine"],
-      [1090, .022, .06, .03, "triangle"]
-    ])) soundedContract = name;
+    if (sound && soundedContract !== name && playFunctionSound()) soundedContract = name;
   }
 
   function restoreContract() {
@@ -834,6 +847,7 @@
     byId("failed-case-start-label").textContent = hasOutputGoal ? "入力" : "初期値";
     byId("failed-case-start").textContent = "[ " + (hasOutputGoal ? example.input : example.start).join(", ") + " ]";
     byId("failed-case-goal").textContent = "[ " + (hasOutputGoal ? example.output : example.goal).join(", ") + " ]";
+    byId("failed-case-detail").textContent = failedDetail;
     replayButton.textContent = replayCase === null ? "このケースを試す" : "全ケースに戻る";
   }
 
@@ -898,9 +912,11 @@
 
   function openStage(index) {
     stop();
+    clearTimeout(celebrationTimer);
     resetCaseVerdicts();
     failedCase = null;
     replayCase = null;
+    failedDetail = "";
     inSandbox = index === null;
     if (!inSandbox) stageIndex = index;
     pinnedContract = null;
@@ -966,6 +982,12 @@
 
   function setPlayback(next) {
     playback = next;
+    syncWaitingSound();
+    const locked = Boolean(next);
+    editor.inert = locked;
+    source.readOnly = locked;
+    for (const button of byId("commands").querySelectorAll("button")) button.disabled = locked;
+    for (const button of libraryShelf.querySelectorAll("button")) button.disabled = locked;
     runButton.textContent = next ? "■" : "▶";
     runButton.setAttribute("aria-label", next ? "停止" : "実行");
     runButton.title = next ? "停止" : "実行 (Ctrl / ⌘ + Enter)";
@@ -1009,6 +1031,9 @@
 
   function begin() {
     resetCaseVerdicts();
+    failedCase = null;
+    failedDetail = "";
+    failedCasePanel.hidden = true;
     const stage = inSandbox ? null : stages[stageIndex];
     const text = source.value;
     warning.textContent = "";
@@ -1042,7 +1067,6 @@
   const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
   function resetCaseVerdicts() {
-    caseResult.hidden = true;
     caseVerdict.hidden = true;
     caseGauge.hidden = true;
   }
@@ -1054,7 +1078,6 @@
     caseGauge.setAttribute("aria-valuetext", label);
     caseGaugeFill.style.transform = "scaleX(" + passed / total + ")";
     caseGaugeLabel.textContent = label;
-    caseResult.hidden = false;
     caseGauge.hidden = false;
   }
 
@@ -1065,7 +1088,6 @@
     verdict.textContent = result;
     caseVerdict.dataset.kind = result.toLowerCase();
     caseVerdict.replaceChildren(label, verdict);
-    caseResult.hidden = false;
     caseVerdict.hidden = false;
   }
 
@@ -1105,8 +1127,9 @@
           example.goal === null ? "出力が目標と一致しません" :
           machine.output.length ? "出力は空にする" : "目標と一致しません");
         if (replay === null) failedCase = index;
+        failedDetail = detail;
         paintCaseControls();
-        setStatus("× · " + detail, "error");
+        setStatus();
         return;
       }
       showCaseVerdict(replay ?? index, "AC");
@@ -1203,6 +1226,7 @@
   soundToggle.checked = save.sound !== false;
   soundToggle.addEventListener("change", () => {
     save.sound = soundToggle.checked;
+    syncWaitingSound();
     store();
   });
 
@@ -1217,6 +1241,50 @@
   instantToggle.addEventListener("change", () => {
     save.instant = instantToggle.checked;
     store();
+  });
+  byId("reset-progress").addEventListener("click", () => {
+    if (!window.confirm("クリア記録・解放状況・最短記録をリセットします。作成途中のコードと設定は残ります。よろしいですか？")) return;
+    for (const progress of Object.values(save.normal)) {
+      if (!progress || typeof progress !== "object") continue;
+      progress.solutions = [];
+      delete progress.bestLength;
+    }
+    save.entries = {};
+    save.completionShown = false;
+    save.stage = stages[0].id;
+    save.view = "stage";
+    legacyIntroCleared = false;
+    resumeCopy = false;
+    stageIndex = 0;
+    inSandbox = false;
+    completionBanner.hidden = true;
+    preferences.close();
+    openStage(0);
+    setStatus(storageFailed ? "進捗をリセットしましたが、保存できませんでした" : "ゲームの進捗をリセットしました",
+      storageFailed ? "error" : "");
+  });
+  byId("debug-clear-all").addEventListener("click", () => {
+    if (!window.confirm("デバッグ用に全ステージをクリア済みにしますか？")) return;
+    for (const stage of stages) {
+      const entry = record(stage.id);
+      entry.solutions = entry.solutions.length ? entry.solutions : ["+"];
+      entry.bestLength = Math.min(entry.bestLength ?? stage.target, stage.target);
+      if (stage.grant) {
+        const definition = builtins[stage.grant];
+        save.entries[stage.grant] ??= {
+          code: definition.code,
+          calls: [],
+          bindings: [],
+          footprint: [[0, definition.slots.length - 1]],
+          work: []
+        };
+      }
+    }
+    save.completionShown = true;
+    store();
+    paintNavigation();
+    paintLibrary();
+    setStatus("全ステージをクリア済みにしました");
   });
   paintSpeed();
   speed.addEventListener("click", () => {

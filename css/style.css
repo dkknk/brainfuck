@@ -131,6 +131,13 @@ h1, h2, p { margin: 0; }
 #goal-label[hidden] + #rule { color: var(--muted); font-size: 13px; }
 .stage-rule { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
 #case-context { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.stage-test-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
 #tutorial-guide {
   display: grid;
   gap: 5px;
@@ -403,13 +410,13 @@ button.cell:focus-visible { outline-offset: -2px; }
 .code-actions { flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
 #status, #warning { margin-top: 8px; font-size: 13px; }
 #status[data-kind="error"] { color: var(--error); }
-#case-result { display: grid; gap: 5px; margin: 8px 0 0; }
 #case-verdict {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 9px;
-  padding: 5px 10px;
+  min-height: 28px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--panel);
@@ -425,6 +432,7 @@ button.cell:focus-visible { outline-offset: -2px; }
   display: grid;
   place-items: center;
   overflow: hidden;
+  width: min(180px, 32vw);
   min-height: 28px;
   border: 1px solid #59694d;
   border-radius: 4px;
@@ -449,14 +457,15 @@ button.cell:focus-visible { outline-offset: -2px; }
   }
 }
 #failed-case {
-  margin-top: 8px;
+  margin-top: 4px;
   padding: 9px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--error);
   border-radius: 5px;
   background: var(--panel);
 }
 #failed-case-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 #failed-case-title { font-size: 13px; }
+#failed-case-detail { margin-top: 7px; color: var(--error); font-size: 12px; }
 #case-replay { font-size: 12px; }
 #failed-case dl {
   display: grid;
@@ -513,6 +522,20 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 dialog h2 { font-size: 16px; }
 dialog label { display: block; margin: 8px 0; font-size: 14px; }
 dialog input { accent-color: var(--accent); }
+.debug-settings {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.debug-settings button { width: 100%; }
+#reset-progress {
+  color: var(--error);
+  border-color: var(--error);
+}
+#debug-clear-all {
+  color: var(--warning);
+  border-color: var(--warning);
+}
 #completion-banner {
   position: fixed;
   inset: 0;
