@@ -797,8 +797,8 @@
       button.addEventListener("click", event => {
         pinnedContract = name;
         showContract(name);
-        const touch = event.pointerType === "touch"
-          || (!event.pointerType && event.detail > 0 && matchMedia("(pointer: coarse)").matches);
+        const touch = isTouchInput(event);
+        if (touch) source.blur();
         insert(" " + label + " ", !touch);
       });
       libraryShelf.append(button);
@@ -984,12 +984,24 @@
     warning.textContent = "";
   }
 
+  function isTouchInput(event) {
+    return event.pointerType === "touch"
+      || event.sourceCapabilities?.firesTouchEvents
+      || (!event.pointerType && event.detail > 0
+        && (matchMedia("(pointer: coarse)").matches
+          || matchMedia("(any-pointer: coarse)").matches
+          || navigator.maxTouchPoints > 0));
+  }
+
   function insert(text, focusEditor = true) {
     if (focusEditor) {
       source.focus({ preventScroll: true });
       if (document.execCommand?.("insertText", false, text)) return;
     }
-    source.setRangeText(text, source.selectionStart, source.selectionEnd, "end");
+    const start = source.selectionStart;
+    const end = source.selectionEnd;
+    source.value = source.value.slice(0, start) + text + source.value.slice(end);
+    source.setSelectionRange(start + text.length, start + text.length);
     edited();
   }
 
@@ -1303,9 +1315,12 @@
     button.type = "button";
     button.textContent = op;
     button.dataset.piece = pieceKinds[op];
+    button.addEventListener("pointerdown", event => {
+      if (event.pointerType === "touch") source.blur();
+    });
     button.addEventListener("click", event => {
-      const touch = event.pointerType === "touch"
-        || (!event.pointerType && event.detail > 0 && matchMedia("(pointer: coarse)").matches);
+      const touch = isTouchInput(event);
+      if (touch) source.blur();
       insert(op, !touch);
     });
     byId("commands").append(button);
