@@ -29,6 +29,8 @@
   const mirror = byId("mirror");
   const history = byId("history");
   const runButton = byId("run");
+  const caseRunButton = byId("run-case");
+  const resetCaseButton = byId("reset-case");
   const speed = byId("speed");
   const stepButton = byId("step");
   const stageList = byId("stage-list");
@@ -74,19 +76,23 @@
   const contractContent = byId("contract-content");
   let shownContract = null;
   let pinnedContract = null;
-  let soundedContract = null;
   const unlockDialog = byId("unlock-dialog");
   const warning = byId("warning");
   const status = byId("status");
   const completionBanner = byId("completion-banner");
   const key = "tape8.save.v1";
   const speedOptions = [
-    { key: "normal", label: "×1", delay: 144 },
-    { key: "fast", label: "×2", delay: 72 },
-    { key: "very-fast", label: "×4", delay: 36 },
-    { key: "fast-8", label: "×8", delay: 18 },
-    { key: "fast-16", label: "×16", delay: 9 }
+    { key: "normal", label: ">", multiplier: 1, delay: 144, budget: 1 },
+    { key: "speed-8", label: ">>", multiplier: 8, delay: 18, budget: 8 },
+    { key: "fast-64", label: ">>>", multiplier: 64, delay: 2.25, budget: 24_000 }
   ];
+  const speedAliases = {
+    fast: "speed-8",
+    "very-fast": "speed-8",
+    "fast-4": "speed-8",
+    "fast-8": "speed-8",
+    "fast-16": "speed-8"
+  };
   let oldSave = null;
 
   function readSave() {
@@ -128,7 +134,8 @@
     stageIndex = Math.max(0, firstUnsolved);
   }
 
-  let speedIndex = Math.max(0, speedOptions.findIndex(option => option.key === save.speed));
+  const savedSpeed = speedAliases[save.speed] ?? save.speed;
+  let speedIndex = Math.max(0, speedOptions.findIndex(option => option.key === savedSpeed));
   let job = null;
   let playback = null;
   let storageFailed = false;
@@ -243,14 +250,13 @@
     return true;
   }
 
-  const functionSound = new Audio("assets/sounds/function.mp3");
   const seikaiSound = new Audio("assets/sounds/seikai.mp3");
   const waitingSound = new Audio("assets/sounds/waiting.mp3");
   waitingSound.preload = "auto";
   waitingSound.loop = true;
   waitingSound.load();
   function syncWaitingSound() {
-    if (playback && save.sound !== false) {
+    if (playback?.submission && save.sound !== false) {
       if (waitingSound.paused) {
         waitingSound.play().catch(error => console.warn("待機効果音を再生できませんでした:", error));
       }
@@ -258,13 +264,6 @@
       waitingSound.pause();
       waitingSound.currentTime = 0;
     }
-  }
-
-  function playFunctionSound() {
-    if (save.sound === false) return false;
-    functionSound.currentTime = 0;
-    functionSound.play().catch(error => console.warn("関数効果音を再生できませんでした:", error));
-    return true;
   }
 
   function celebrate(completed) {
@@ -308,13 +307,13 @@
   }
 
   function renderEditorRows() {
-    const tokens = /([+<>-])([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)|([A-Za-z][A-Za-z0-9_]*!?)(\([\d_, \t]*\))?|([\[\],.])|[ \t]+|[^]/gu;
+    const tokens = /([+<>-])([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)|([A-Za-z][A-Za-z0-9_]*!?)|([\[\],.])|[ \t]+|[^]/gu;
     let rowStart = 0;
     editorRows = source.value.split("\n").map(line => {
       const node = document.createElement("div");
       node.className = "editor-row";
       const segments = [];
-      for (const { 0: raw, 1: arithmetic, 2: count, 3: name, 4: args, 5: other, index } of line.matchAll(tokens)) {
+      for (const { 0: raw, 1: arithmetic, 2: count, 3: name, 4: other, index } of line.matchAll(tokens)) {
         const op = arithmetic || other;
         const fn = name?.replace(/!$/, "").toUpperCase();
         const kind = op ? pieceKinds[op] : fn && Object.hasOwn(builtins, fn) ? fn : "";
@@ -323,19 +322,13 @@
         const tile = kind ? renderTile(op || name.toLowerCase(), kind, count) : null;
         if (tile) {
           piece.append(tile);
-          if (args) {
-            const legacy = document.createElement("span");
-            legacy.className = "legacy-args";
-            legacy.textContent = args;
-            piece.append(legacy);
-          }
         } else {
           piece.textContent = raw;
         }
         node.append(piece);
         segments.push({
           node: piece, tile, call: fn && Object.hasOwn(builtins, fn) ? name.toUpperCase() : null,
-          args, start: rowStart + index, end: rowStart + index + raw.length
+          start: rowStart + index, end: rowStart + index + raw.length
         });
       }
       const entry = { node, segments, start: rowStart, end: rowStart + line.length };
@@ -630,17 +623,8 @@
     } catch {
       // While an edit is incomplete, show the function's offsets from cell 0.
     }
-    const footprint = entry.footprint ?? [[0, entry.slots.length - 1]];
-    if (segment.args) {
-      const slots = segment.args.slice(1, -1).split(",").map(Number);
-      if (slots.length === entry.slots.length && slots.every(value => Number.isSafeInteger(value) && value >= 0)) {
-        const cells = new Set(slots.filter((_, offset) => footprint.some(([a, b]) => offset >= a && offset <= b)));
-        const extraBase = Math.max(...slots) + 1 - slots.length;
-        const extra = footprint.filter(([, end]) => end >= slots.length)
-          .map(([start, end]) => [extraBase + Math.max(start, slots.length), extraBase + end]);
-        return [...putInRanges(cells), ...extra];
-      }
-    }
+    const frame = stages.find(stage => stage.grant === segment.call)?.frame ?? 1;
+    const footprint = entry.footprint ?? [[0, frame - 1]];
     return footprint.map(([first, last]) => [first + pointer, last + pointer]);
   }
 
@@ -748,26 +732,23 @@
     }));
   }
 
-  function showContract(name, sound = true) {
+  function showContract(name) {
     if (shownContract !== name) {
       shownContract = name;
-      soundedContract = null;
       contractTitle.textContent = name.toLowerCase();
       contractTitle.dataset.piece = name;
       paintContract(byId("contract-details"), name);
       contractContent.hidden = false;
       contractPanel.scrollTop = 0;
     }
-    if (sound && soundedContract !== name && playFunctionSound()) soundedContract = name;
   }
 
   function restoreContract() {
     if (pinnedContract) {
-      showContract(pinnedContract, false);
+      showContract(pinnedContract);
       return;
     }
     shownContract = null;
-    soundedContract = null;
     contractTitle.textContent = "関数の仕様";
     delete contractTitle.dataset.piece;
     contractContent.hidden = true;
@@ -860,7 +841,7 @@
 
   function editTapeCell(cell) {
     const index = Number(cell.dataset.index);
-    const runningJob = job;
+    const runningJob = playback ? job : null;
     const start = runningJob ? null : sandboxStartValues();
     const original = runningJob ? readCell(runningJob.machine, index) : start.get(index) ?? 0;
     const replacement = document.createElement("div");
@@ -891,7 +872,22 @@
           if (value) start.set(index, value);
           else start.delete(index);
           sandbox.start = Object.fromEntries(start);
-          edited(true);
+          if (job && inSandbox) {
+            const scrollLeft = tape.scrollLeft;
+            job.example = sandboxExample();
+            job.machine = createMachine(job.program, job.example, save.warnings);
+            job.judged = false;
+            resetCaseVerdicts();
+            activeCharacter = -1;
+            showExecution(job.example, job.machine);
+            tape.scrollLeft = scrollLeft;
+            warning.textContent = "";
+            setStatus();
+            updateExecutionButtons();
+            store();
+          } else {
+            edited(true);
+          }
         }
         tape.scrollLeft = scrollLeft;
       }
@@ -930,6 +926,7 @@
     editor.scrollLeft = 0;
     activeCharacter = -1;
     byId("goal-label").hidden = inSandbox;
+    caseRunButton.hidden = inSandbox;
     byId("rule").textContent = stage.rule;
     byId("rule").title = inSandbox ? "" : "ポインタはセル 0 に戻す";
     const guide = byId("tutorial-guide");
@@ -984,21 +981,31 @@
     playback = next;
     syncWaitingSound();
     const locked = Boolean(next);
+    const idleLabel = inSandbox ? "実行" : "提出";
     editor.inert = locked;
     source.readOnly = locked;
     for (const button of byId("commands").querySelectorAll("button")) button.disabled = locked;
     for (const button of libraryShelf.querySelectorAll("button")) button.disabled = locked;
     runButton.textContent = next ? "■" : "▶";
-    runButton.setAttribute("aria-label", next ? "停止" : "実行");
-    runButton.title = next ? "停止" : "実行 (Ctrl / ⌘ + Enter)";
-    stepButton.disabled = next?.checking === true;
+    runButton.setAttribute("aria-label", next ? "停止" : idleLabel);
+    runButton.title = next ? "停止" : idleLabel + " (Ctrl / ⌘ + Enter)";
+    updateExecutionButtons();
     replayButton.disabled = Boolean(next);
     if (inSandbox) for (const cell of tape.children) cell.disabled = Boolean(next);
+  }
+
+  function updateExecutionButtons() {
+    const locked = Boolean(playback);
+    const finished = Boolean(job?.judged);
+    stepButton.disabled = locked || finished;
+    caseRunButton.disabled = locked || finished;
+    resetCaseButton.disabled = locked || !job;
   }
 
   function stop() {
     setPlayback(null);
     job = null;
+    updateExecutionButtons();
   }
 
   function finish(stage, program, text, used) {
@@ -1029,18 +1036,25 @@
     celebrate(completed);
   }
 
-  function begin() {
+  function begin(submission = false) {
     resetCaseVerdicts();
+    job = null;
+    updateExecutionButtons();
     failedCase = null;
     failedDetail = "";
     failedCasePanel.hidden = true;
+    if (submission) {
+      replayCase = null;
+      paintCaseControls();
+    }
     const stage = inSandbox ? null : stages[stageIndex];
     const text = source.value;
     warning.textContent = "";
     setStatus();
     activeCharacter = -1;
     paintEditor();
-    const example = stage ? stage.tests[replayCase ?? 0] : sandboxExample();
+    const replay = submission ? null : replayCase;
+    const example = stage ? stage.tests[replay ?? 0] : sandboxExample();
     paintTape(example);
     try {
       const program = compile(text, stage?.commands ? {} : library());
@@ -1048,9 +1062,11 @@
         throw new Error("使える命令 · " + [...stage.commands].join(" "));
       }
       job = {
-        stage, example, text, program, replay: replayCase,
-        machine: createMachine(program, example, save.warnings, Boolean(stage?.grant && replayCase === null))
+        stage, example, text, program, replay,
+        machine: createMachine(program, example, save.warnings, Boolean(stage?.grant && replay === null)),
+        judged: false
       };
+      updateExecutionButtons();
       return job;
     } catch (error) {
       setStatus(error.message, "error");
@@ -1065,6 +1081,7 @@
   }
 
   const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
   function resetCaseVerdicts() {
     caseVerdict.hidden = true;
@@ -1081,24 +1098,83 @@
     caseGauge.hidden = false;
   }
 
-  function showCaseVerdict(index, result) {
-    const label = document.createElement("span");
-    label.textContent = "テストケース " + (index + 1);
+  function showCaseVerdict(result) {
     const verdict = document.createElement("strong");
     verdict.textContent = result;
     caseVerdict.dataset.kind = result.toLowerCase();
-    caseVerdict.replaceChildren(label, verdict);
+    caseVerdict.replaceChildren(verdict);
     caseVerdict.hidden = false;
+  }
+
+  function caseFailureDetail(machine, example) {
+    return machine.error || (machine.pointer !== 0 ? "ポインタをセル 0 に戻す" :
+      example.goal === null ? "出力が目標と一致しません" :
+      machine.output.length ? "出力は空にする" : "目標と一致しません");
+  }
+
+  function showLocalCaseResult(current) {
+    const { stage, example, machine, replay } = current;
+    current.judged = true;
+    updateExecutionButtons();
+    if (!stage) {
+      setStatus(machine.error || "実行完了", machine.error ? "error" : "");
+      return;
+    }
+    const passed = matches(machine, example);
+    showCaseVerdict(passed ? "AC" : machine.error ? "RE" : "WA");
+    setStatus(passed ? "手元のケースを通過（未提出）" : "× · " + caseFailureDetail(machine, example),
+      passed ? "" : "error");
+  }
+
+  function resetCurrentCase() {
+    if (!job || playback) return;
+    if (inSandbox) job.example = sandboxExample();
+    job.machine = createMachine(job.program, job.example, save.warnings, Boolean(job.stage?.grant));
+    job.judged = false;
+    resetCaseVerdicts();
+    activeCharacter = -1;
+    showExecution(job.example, job.machine);
+    warning.textContent = "";
+    setStatus("ケースをリセットしました");
+    updateExecutionButtons();
+  }
+
+  function machineDone(machine) {
+    return Boolean(machine.error) || machine.ip >= machine.program.code.length;
+  }
+
+  async function executeVisibly(current, turn, animate) {
+    const { example, machine } = current;
+    let done = machineDone(machine);
+    showExecution(example, machine, !done);
+    if (animate) await nextFrame();
+    else await wait(0);
+    if (playback !== turn) return false;
+    while (!done) {
+      const speedOption = speedOptions[speedIndex];
+      if (animate) await wait(speedOption.delay);
+      if (playback !== turn) return false;
+      done = advance(machine, animate ? speedOption.budget : 24_000);
+      showExecution(example, machine, !done);
+      warning.textContent = machine.warning;
+      if (animate) {
+        await nextFrame();
+        if (playback !== turn) return false;
+      } else if (!done) {
+        await wait(0);
+      }
+    }
+    return playback === turn;
   }
 
   function caseDelay(index, total) {
     const interval = total <= 16 || index < 3 || index === total - 1 ? 255 : 85;
-    return Math.max(4, Math.round(interval * speedOptions[speedIndex].delay / speedOptions[0].delay));
+    return Math.round(interval * speedOptions[speedIndex].delay / speedOptions[0].delay);
   }
 
   async function judge(current) {
     const { stage, example: firstExample, program, machine: preview, replay, text } = current;
-    const turn = { checking: true };
+    const turn = { submission: Boolean(stage) };
     setPlayback(turn);
     let firstWarning = "";
     const used = new Set();
@@ -1106,35 +1182,40 @@
     if (stage && replay === null) paintCaseGauge(0, tests.length);
     for (const [index, example] of tests.entries()) {
       const machine = index === 0 ? preview : createMachine(program, example, save.warnings, Boolean(stage?.grant));
-      while (!advance(machine, 24_000)) {
-        await wait(0);
-        if (playback !== turn) return;
+      const active = { ...current, example, machine, replay: replay ?? index, judged: false };
+      job = active;
+      updateExecutionButtons();
+      if (stage) {
+        showCaseVerdict("実行中");
+        if (replay === null) paintCaseGauge(index, tests.length);
       }
+      if (!await executeVisibly(active, turn, true)) return;
       firstWarning ||= machine.warning;
       if (!stage) {
-        stop();
+        active.judged = true;
+        setPlayback(null);
         showExecution(example, machine);
         warning.textContent = firstWarning;
         setStatus(machine.error || "実行完了", machine.error ? "error" : "");
         return;
       }
       if (!matches(machine, example)) {
-        showCaseVerdict(replay ?? index, machine.error ? "RE" : "WA");
-        stop();
+        showCaseVerdict(machine.error ? "RE" : "WA");
+        active.judged = true;
+        setPlayback(null);
         showExecution(example, machine);
         warning.textContent = firstWarning;
-        const detail = machine.error || (machine.pointer !== 0 ? "ポインタをセル 0 に戻す" :
-          example.goal === null ? "出力が目標と一致しません" :
-          machine.output.length ? "出力は空にする" : "目標と一致しません");
+        const detail = caseFailureDetail(machine, example);
         if (replay === null) failedCase = index;
         failedDetail = detail;
         paintCaseControls();
-        setStatus();
+        setStatus("× · " + detail, "error");
         return;
       }
-      showCaseVerdict(replay ?? index, "AC");
+      showCaseVerdict("AC");
+      active.judged = true;
       if (replay !== null) {
-        stop();
+        setPlayback(null);
         showExecution(example, machine);
         warning.textContent = firstWarning;
         setStatus();
@@ -1144,58 +1225,61 @@
       showExecution(example, machine);
       paintCaseGauge(index + 1, tests.length);
       await wait(caseDelay(index, tests.length));
+      await nextFrame();
+      await wait(0);
       if (playback !== turn) return;
     }
-    stop();
-    showExecution(stage.tests[0], preview);
+    setPlayback(null);
     warning.textContent = firstWarning;
     finish(stage, program, text, used);
   }
 
   async function run() {
     if (playback) {
-      stop();
+      setPlayback(null);
       activeCharacter = -1;
       paintEditor();
       setStatus("停止");
       return;
     }
     armSound();
-    const current = job || begin();
+    const current = begin(true);
     if (!current) return;
-    if (save.instant || current.stage?.skipAnimation) return judge(current);
+    await judge(current);
+  }
 
-    const turn = { checking: false };
-    const { example, machine } = current;
+  async function runCurrentCase() {
+    if (playback) return;
+    armSound();
+    const current = job || begin();
+    if (!current || current.judged) return;
+    const turn = { submission: false };
     setPlayback(turn);
-    showExecution(example, machine, true);
-    while (playback === turn) {
-      await wait(speedOptions[speedIndex].delay);
-      if (playback !== turn) return;
-      const done = advance(machine, 1);
-      showExecution(example, machine, !done);
-      warning.textContent = machine.warning;
-      if (done) return judge(current);
-    }
+    if (current.stage) showCaseVerdict("実行中");
+    const animate = !save.instant && !current.stage?.skipAnimation;
+    if (!await executeVisibly(current, turn, animate)) return;
+    setPlayback(null);
+    warning.textContent = current.machine.warning;
+    showLocalCaseResult(current);
   }
 
   function step() {
-    if (playback?.checking) return;
-    armSound();
-    setPlayback(null);
+    if (playback) return;
     const current = job || begin();
-    if (!current) return;
+    if (!current || current.judged) return;
+    armSound();
+    if (current.stage) showCaseVerdict("実行中");
     const { example, machine } = current;
     const done = advance(machine, 1);
     showExecution(example, machine, !done);
     warning.textContent = machine.warning;
-    if (done) return judge(current);
+    if (done) showLocalCaseResult(current);
   }
 
   function paintSpeed() {
-    const { label } = speedOptions[speedIndex];
+    const { label, multiplier } = speedOptions[speedIndex];
     speed.textContent = label;
-    speed.setAttribute("aria-label", "実行速度 " + label + "。押すと切り替え");
+    speed.setAttribute("aria-label", "実行速度 " + label + "、" + multiplier + "倍。押すと切り替え");
   }
 
   for (const op of "+-<>[],.") {
@@ -1274,8 +1358,7 @@
         save.entries[stage.grant] ??= {
           code: definition.code,
           calls: [],
-          bindings: [],
-          footprint: [[0, definition.slots.length - 1]],
+          footprint: [[0, stage.frame - 1]],
           work: []
         };
       }
@@ -1485,6 +1568,8 @@
   tape.addEventListener("scroll", event => { byId("goal").scrollLeft = event.target.scrollLeft; });
   replayButton.addEventListener("click", toggleCaseReplay);
   runButton.addEventListener("click", run);
+  caseRunButton.addEventListener("click", runCurrentCase);
+  resetCaseButton.addEventListener("click", resetCurrentCase);
   stepButton.addEventListener("click", step);
   source.addEventListener("keydown", event => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {

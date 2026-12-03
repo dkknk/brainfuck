@@ -26,6 +26,7 @@ window.Tape8Stages = (async () => {
       if (spec.operation === "zero") return unary.map(x => example([x], [0]));
       if (spec.operation === "move") return unary.map(x => example([x, 0], [0, x]));
       if (spec.operation === "copy") return unary.map(x => example([x, 0, 0], [x, x, 0]));
+      if (spec.operation === "div2") return unary.map(x => example([x, 0, 0], [x % 2, Math.floor(x / 2), 0]));
     }
     if (spec.kind === "pairs") {
       if (spec.operation === "add") return pairs.map(([a, b]) => example([a, b], [(a + b) % 256, 0]));

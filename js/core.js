@@ -12,9 +12,9 @@ window.Tape8Core = (() => {
     const positions = [];
     const calls = new Map();
     const bindings = new Map();
-    const tokens = /([+<>-])([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)|[\[\],.]|([A-Za-z][A-Za-z0-9_]*!?)(?:\(([^)\n]*)\))?|\s+|./gs;
+    const tokens = /([+<>-])([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)|[\[\],.]|([A-Za-z][A-Za-z0-9_]*!?)|\s+|./gs;
     for (const token of source.matchAll(tokens)) {
-      const [word, command, digits, name, args] = token;
+      const [word, command, digits, name] = token;
       if (/^\s/.test(word)) continue;
       let fragment;
       if (command) {
@@ -28,18 +28,7 @@ window.Tape8Core = (() => {
         const entry = Object.hasOwn(library, key) && library[key];
         if (!entry) throw new Error("未解禁の関数 · " + name);
 
-        let slots = null;
-        if (args !== undefined) {
-          const fields = args.split(",").map(field => field.trim());
-          if (fields.length !== entry.slots.length || !fields.every(field => /^\d+$/.test(field))) {
-            throw new Error(name + " · セル番号を " + entry.slots.length + " 個入力");
-          }
-          slots = fields.map(Number);
-          if (!slots.every(Number.isSafeInteger)) throw new Error(name + " · セル番号が大きすぎます");
-          if (new Set(slots).size !== slots.length) throw new Error(name + " · セル番号を重複させない");
-        }
-
-        const wrap = slots !== null || Boolean(entry.bindings?.length);
+        const wrap = Boolean(entry.bindings?.length);
         const start = code.length + Number(wrap);
         if (entry.code.length) {
           calls.set(start, [{ name, zero: entry.zero, work: entry.work ?? [] }]);
@@ -49,7 +38,7 @@ window.Tape8Core = (() => {
           }
         }
         for (const [offset, binding] of entry.bindings || []) bindings.set(start + offset, binding);
-        if (wrap) bindings.set(code.length, { name, width: entry.slots.length, slots });
+        if (wrap) bindings.set(code.length, { name });
         fragment = wrap ? "{" + entry.code + "}" : entry.code;
       } else {
         throw new Error("使えない文字 · " + word);
