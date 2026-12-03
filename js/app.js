@@ -1,0 +1,1430 @@
+"use strict";
+
+(() => {
+  const { TAPE_PAGE_SIZE, compile, createMachine, advance, matches, readCell, writeCell, exportBrainfuck } = window.Tape8Core;
+  const { stages, builtins } = window.Tape8Stages;
+  const byId = id => document.getElementById(id);
+  const source = byId("source");
+  const copyButton = byId("copy-bf");
+  const copyLabel = copyButton.textContent;
+  let copyFeedback;
+  const editor = byId("editor");
+  const editorResize = byId("editor-resize");
+  const zoomOut = byId("zoom-out");
+  const zoomValue = byId("zoom-value");
+  const zoomIn = byId("zoom-in");
+  const minEditorZoom = 70;
+  const maxEditorZoom = 160;
+  const minEditorHeight = Number(editorResize.getAttribute("aria-valuemin"));
+  const maxEditorHeight = Number(editorResize.getAttribute("aria-valuemax"));
+  let editorDrag;
+  const editorPaper = byId("editor-paper");
+  const editorSelection = byId("editor-selection");
+  const pieceKinds = { "+": "plus", "-": "minus", ">": "right", "<": "left", "[": "bracket", "]": "bracket", ",": "read", ".": "write" };
+  let editorRows = [];
+  let renderedSource;
+  let renderedActive = -1;
+  let activeTile;
+  let mouseAnchor;
+  const mirror = byId("mirror");
+  const history = byId("history");
+  const runButton = byId("run");
+  const speed = byId("speed");
+  const stepButton = byId("step");
+  const stageList = byId("stage-list");
+  const stageListScreen = byId("stage-list-screen");
+  const playScreen = byId("play-screen");
+  const stageTitle = byId("stage-title");
+  const previousStage = byId("previous-stage");
+  const nextStage = byId("next-stage");
+  const showStages = byId("show-stages");
+  const settingsButton = byId("settings");
+  const sandboxButton = byId("open-sandbox");
+  const sandboxSetup = byId("sandbox-setup");
+  const tape = byId("tape");
+  let tapeStart = 0;
+  let tapeLast = 0;
+  let tapeDrag;
+  let suppressTapeClick = false;
+  let shownTape;
+  let footprintAtCaret = [];
+  let footprintKey = "";
+  const sandboxInput = byId("sandbox-input");
+  const sandboxOutput = byId("sandbox-output");
+  const outputDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const preferences = byId("preferences");
+  const instantToggle = byId("instant-toggle");
+  const soundToggle = byId("sound-toggle");
+  const tapeBlock = byId("tape-block");
+  const clearBurst = byId("clear-burst");
+  const caseContext = byId("case-context");
+  const caseResult = byId("case-result");
+  const caseVerdict = byId("case-verdict");
+  const caseGauge = byId("case-gauge");
+  const caseGaugeFill = byId("case-gauge-fill");
+  const caseGaugeLabel = byId("case-gauge-label");
+  const failedCasePanel = byId("failed-case");
+  const replayButton = byId("case-replay");
+  let failedCase = null;
+  let replayCase = null;
+  const libraryArea = byId("library-area");
+  const libraryShelf = byId("library");
+  const contractPanel = byId("contract");
+  const contractTitle = byId("contract-name");
+  const contractContent = byId("contract-content");
+  let shownContract = null;
+  let pinnedContract = null;
+  let soundedContract = null;
+  const unlockDialog = byId("unlock-dialog");
+  const warning = byId("warning");
+  const status = byId("status");
+  const completionBanner = byId("completion-banner");
+  const key = "tape8.save.v1";
+  const speedOptions = [
+    { key: "normal", label: "×1", delay: 144 },
+    { key: "fast", label: "×2", delay: 72 },
+    { key: "very-fast", label: "×4", delay: 36 },
+    { key: "fast-8", label: "×8", delay: 18 },
+    { key: "fast-16", label: "×16", delay: 9 }
+  ];
+  let oldSave = null;
+
+  function readSave() {
+    try {
+      oldSave = localStorage.getItem(key);
+      const saved = JSON.parse(oldSave);
+      if (saved?.format === 1 && saved.normal && saved.entries) {
+        oldSave = null;
+        return saved;
+      }
+    } catch {
+      // A local browser may disable storage.
+    }
+    return { format: 1, normal: {}, entries: {}, warnings: true, speed: "normal" };
+  }
+
+  function mergeOldDrafts(saved) {
+    for (const [id, old] of Object.entries(saved.golf ?? {})) {
+      const existing = saved.normal[id] ??= { draft: "", solutions: [] };
+      const extra = (old.solutions ?? []).filter(solution => !existing.solutions.includes(solution));
+      existing.solutions = [...extra, ...existing.solutions];
+      if (old.draft && (saved.mode === "golf" || !existing.draft)) existing.draft = old.draft;
+    }
+    delete saved.golf;
+    delete saved.mode;
+    return saved;
+  }
+
+  const save = mergeOldDrafts(readSave());
+  const sandbox = save.sandbox ??= { draft: "", start: "", input: "" };
+  let inSandbox = save.view === "sandbox";
+  const legacyIntroCleared = ["store", "tutorial"].some(id => save.normal[id]?.solutions?.length);
+  const resumeCopy = Boolean(save.normal.erase?.solutions?.length
+    && (save.stage === "copy" || save.normal.copy?.draft || save.normal.copy?.solutions?.length));
+  const allCleared = () => stages.every(clearedForProgress);
+  let stageIndex = stages.findIndex(stage => stage.id === save.stage);
+  if (stageIndex < 0 || !unlocked(stageIndex)) {
+    const firstUnsolved = stages.findIndex(stage => !clearedForProgress(stage));
+    stageIndex = Math.max(0, firstUnsolved);
+  }
+
+  let speedIndex = Math.max(0, speedOptions.findIndex(option => option.key === save.speed));
+  let job = null;
+  let playback = null;
+  let storageFailed = false;
+  let activeCharacter = -1;
+  let soundContext;
+  let clearTimer;
+
+  function store() {
+    try {
+      if (oldSave !== null) {
+        if (localStorage.getItem(key + ".backup") === null) localStorage.setItem(key + ".backup", oldSave);
+        oldSave = null;
+      }
+      localStorage.setItem(key, JSON.stringify(save));
+    } catch {
+      storageFailed = true;
+    }
+  }
+
+  function record(id = stages[stageIndex].id) {
+    return save.normal[id] ??= { draft: "", solutions: [] };
+  }
+
+  function unlocked(index) {
+    if (resumeCopy && stages[index].id === "copy") return true;
+    return index === 0 || clearedForProgress(stages[index - 1]);
+  }
+
+  function clearedForProgress(stage) {
+    return Boolean(record(stage.id).solutions.length) || (Boolean(stage.commands) && legacyIntroCleared);
+  }
+
+  function library() {
+    const available = {};
+    for (const [name, definition] of Object.entries(builtins)) {
+      const entry = save.entries[name];
+      if (!entry) continue;
+      available[name] = { ...definition, ...entry };
+      available[name + "!"] = definition;
+    }
+    return available;
+  }
+
+  function rememberLength(entry, program) {
+    try {
+      const length = exportBrainfuck(program).length;
+      if (!Number.isInteger(entry.bestLength) || length < entry.bestLength) entry.bestLength = length;
+    } catch {
+      // Some legacy argument bindings cannot be exported as plain Brainfuck.
+    }
+  }
+
+  function restoreBestLengths() {
+    const available = library();
+    for (const stage of stages) {
+      const entry = record(stage.id);
+      if (Number.isInteger(entry.bestLength)) continue;
+      for (const solution of entry.solutions) {
+        try {
+          rememberLength(entry, compile(solution, available));
+        } catch {
+          // Older saves may reference an unavailable function.
+        }
+      }
+    }
+  }
+
+  function setStatus(message = "", kind = "") {
+    status.textContent = message;
+    status.dataset.kind = kind;
+    clearTimeout(clearTimer);
+    tapeBlock.classList.remove("solved");
+    clearBurst.hidden = true;
+  }
+
+  function armSound() {
+    if (save.sound === false) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    try {
+      soundContext ??= new AudioContext();
+      if (soundContext.state === "suspended") soundContext.resume().catch(() => {});
+    } catch {
+      // Playback is optional on devices with no audio output available.
+    }
+  }
+
+  function playClearSound(completed) {
+    const notes = [
+      [110, 0, .16, .14, "sine"],
+      [523.25, .035, .14, .095, "triangle"],
+      [659.25, .10, .16, .087, "triangle"],
+      [783.99, .17, .19, .082, "triangle"],
+      [1046.5, .25, .35, .09, "triangle"],
+      [1318.5, .25, .29, .04, "sine"]
+    ];
+    if (completed) {
+      notes.push(
+        [783.99, .38, .48, .075, "triangle"],
+        [1046.5, .48, .48, .08, "triangle"],
+        [1318.5, .54, .49, .065, "triangle"],
+        [1567.98, .60, .53, .045, "sine"]
+      );
+    }
+    playNotes(notes);
+  }
+
+  function playNotes(notes) {
+    if (save.sound === false || soundContext?.state !== "running") return false;
+    const start = soundContext.currentTime;
+    for (const [frequency, offset, duration, volume, wave] of notes) {
+      const time = start + offset;
+      const tone = soundContext.createOscillator();
+      const envelope = soundContext.createGain();
+      tone.type = wave;
+      tone.frequency.value = frequency;
+      envelope.gain.setValueAtTime(.001, time);
+      envelope.gain.exponentialRampToValueAtTime(volume, time + .012);
+      envelope.gain.exponentialRampToValueAtTime(.001, time + duration);
+      tone.connect(envelope).connect(soundContext.destination);
+      tone.start(time);
+      tone.stop(time + duration);
+    }
+    return true;
+  }
+
+  function celebrate(completed) {
+    clearBurst.hidden = false;
+    tapeBlock.classList.add("solved");
+    playClearSound(completed);
+    clearTimer = setTimeout(() => { clearBurst.hidden = true; }, 1200);
+    if (completed) {
+      completionBanner.hidden = false;
+      byId("completion-label").textContent = "全ステージクリア！";
+      setTimeout(() => { completionBanner.hidden = true; }, 2700);
+    }
+  }
+
+  function renderTile(label, kind, count) {
+    const tile = document.createElement("span");
+    if (kind === "bracket") {
+      tile.className = "editor-bracket";
+      tile.dataset.piece = kind;
+      tile.dataset.side = label === "[" ? "open" : "close";
+      tile.textContent = label;
+      return tile;
+    }
+    tile.className = "editor-tile" + (Object.hasOwn(builtins, kind) ? " function-name" : "");
+    tile.dataset.piece = kind;
+    tile.textContent = label;
+    if (count) {
+      const badge = document.createElement("span");
+      badge.className = "repeat-badge";
+      badge.style.setProperty("--digits", count.length);
+      const digits = document.createElement("span");
+      digits.textContent = count.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, digit => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(digit));
+      badge.append(digits);
+      tile.append(badge);
+    }
+    return tile;
+  }
+
+  function renderEditorRows() {
+    const tokens = /([+<>-])([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)|([A-Za-z][A-Za-z0-9_]*!?)(\([\d_, \t]*\))?|([\[\],.])|[ \t]+|[^]/gu;
+    let rowStart = 0;
+    editorRows = source.value.split("\n").map(line => {
+      const node = document.createElement("div");
+      node.className = "editor-row";
+      const segments = [];
+      for (const { 0: raw, 1: arithmetic, 2: count, 3: name, 4: args, 5: other, index } of line.matchAll(tokens)) {
+        const op = arithmetic || other;
+        const fn = name?.replace(/!$/, "").toUpperCase();
+        const kind = op ? pieceKinds[op] : fn && Object.hasOwn(builtins, fn) ? fn : "";
+        const piece = document.createElement("span");
+        piece.className = kind && kind !== "bracket" ? "editor-token has-piece" : "editor-token";
+        const tile = kind ? renderTile(op || name.toLowerCase(), kind, count) : null;
+        if (tile) {
+          piece.append(tile);
+          if (args) {
+            const legacy = document.createElement("span");
+            legacy.className = "legacy-args";
+            legacy.textContent = args;
+            piece.append(legacy);
+          }
+        } else {
+          piece.textContent = raw;
+        }
+        node.append(piece);
+        segments.push({
+          node: piece, tile, call: fn && Object.hasOwn(builtins, fn) ? name.toUpperCase() : null,
+          args, start: rowStart + index, end: rowStart + index + raw.length
+        });
+      }
+      const entry = { node, segments, start: rowStart, end: rowStart + line.length };
+      rowStart += line.length + 1;
+      return entry;
+    });
+    mirror.replaceChildren(...editorRows.map(row => row.node));
+  }
+
+  function paintEditor() {
+    if (renderedSource !== source.value) {
+      renderedSource = source.value;
+      renderEditorRows();
+      renderedActive = -1;
+      activeTile = null;
+      paintEditorSelection();
+    }
+    if (renderedActive !== activeCharacter) {
+      activeTile?.classList.remove("active-op");
+      const row = editorRows.find(row => activeCharacter >= row.start && activeCharacter < row.end);
+      activeTile = row?.segments.find(segment => activeCharacter >= segment.start && activeCharacter < segment.end)?.tile;
+      activeTile?.classList.add("active-op");
+      renderedActive = activeCharacter;
+    }
+  }
+
+  // The native textarea keeps keyboard and clipboard editing. Positions are
+  // projected onto the fixed-width tiles so a long function name is one piece.
+  function editorX(row, offset) {
+    const segment = row.segments.find(segment => offset < segment.end);
+    if (!segment) {
+      const last = row.segments.at(-1);
+      return last ? last.node.getBoundingClientRect().right : row.node.getBoundingClientRect().left;
+    }
+    const rect = segment.node.getBoundingClientRect();
+    return rect.left + rect.width * (offset - segment.start) / (segment.end - segment.start);
+  }
+
+  function paintEditorSelection(reveal = false) {
+    editorSelection.replaceChildren();
+    updateFootprintAtCaret();
+    if (document.activeElement !== source || !editorRows.length) return;
+    const start = source.selectionStart;
+    const end = source.selectionEnd;
+    const origin = editorPaper.getBoundingClientRect();
+    for (const row of editorRows) {
+      if (row.end < start || row.start > end) continue;
+      const left = editorX(row, Math.max(start, row.start));
+      const right = editorX(row, Math.min(end, row.end));
+      const isCaret = start === end;
+      const box = document.createElement("span");
+      const top = row.node.getBoundingClientRect().top;
+      box.className = isCaret ? "editor-caret" : "editor-range";
+      box.style.left = (left - origin.left) + "px";
+      box.style.top = (top - origin.top) + "px";
+      if (!isCaret) box.style.width = Math.max(2, right - left) + "px";
+      editorSelection.append(box);
+      if (reveal && (source.selectionDirection === "backward" ? start >= row.start : end <= row.end)) {
+        const viewport = editor.getBoundingClientRect();
+        const x = source.selectionDirection === "backward" ? left : right;
+        if (x < viewport.left + 7) editor.scrollLeft += x - viewport.left - 14;
+        if (x > viewport.right - 7) editor.scrollLeft += x - viewport.right + 14;
+        if (top < viewport.top) editor.scrollTop += top - viewport.top;
+        if (top + row.node.offsetHeight > viewport.bottom) editor.scrollTop += top + row.node.offsetHeight - viewport.bottom;
+      }
+    }
+  }
+
+  function editorOffset(x, y) {
+    const first = editorRows[0].node.getBoundingClientRect();
+    const rowNumber = Math.max(0, Math.min(editorRows.length - 1, Math.floor((y - first.top) / first.height)));
+    const row = editorRows[rowNumber];
+    for (const segment of row.segments) {
+      const rect = segment.node.getBoundingClientRect();
+      if (x <= rect.left) return segment.start;
+      if (x < rect.right && rect.width > 0) {
+        return segment.start + Math.round((x - rect.left) / rect.width * (segment.end - segment.start));
+      }
+    }
+    return row.end;
+  }
+
+  function selectEditorText(anchor, cursor) {
+    source.setSelectionRange(Math.min(anchor, cursor), Math.max(anchor, cursor), cursor < anchor ? "backward" : "forward");
+    paintEditorSelection();
+  }
+
+  function paintLength() {
+    const length = byId("length");
+    length.hidden = !allCleared();
+    if (length.hidden) return;
+    try {
+      length.textContent = exportBrainfuck(compile(source.value, library(), false)).length + " 命令";
+    } catch {
+      length.textContent = "— 命令";
+    }
+  }
+
+  function buildCells(row, count, editable = false) {
+    const role = editable ? "button" : "div";
+    if (row.children.length === count && row.dataset.cellType === role) return;
+    row.dataset.cellType = role;
+    const cells = Array.from({ length: count }, () => {
+      const cell = document.createElement(role);
+      if (editable) cell.type = "button";
+      cell.className = "cell";
+      return cell;
+    });
+    row.replaceChildren(...cells);
+  }
+
+  function tapeValue(start, index) {
+    return (start instanceof Map ? start.get(index) : start[index]) ?? 0;
+  }
+
+  function tapeEnd(start) {
+    if (!(start instanceof Map)) return start.length - 1;
+    let end = 0;
+    for (const index of start.keys()) end = Math.max(index, end);
+    return end;
+  }
+
+  function pageStart(index) {
+    return Math.floor(index / TAPE_PAGE_SIZE) * TAPE_PAGE_SIZE;
+  }
+
+  function formatOutput(output) {
+    const first = Math.max(0, output.length - 256);
+    let text = first ? "… " : "";
+    for (let index = first; index < output.length; index++) {
+      const byte = output[index];
+      if (byte === 13 && output[index + 1] === 10) continue;
+      if (byte === 10 || (byte >= 32 && byte <= 126)) {
+        text += String.fromCharCode(byte);
+        continue;
+      }
+      if (byte >= 0xc2 && byte <= 0xf4) {
+        const width = byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
+        try {
+          const character = outputDecoder.decode(Uint8Array.from(output.slice(index, index + width)));
+          if (!/^[\p{C}\p{Zl}\p{Zp}]$/u.test(character)) {
+            text += character;
+            index += width - 1;
+            continue;
+          }
+        } catch {
+          // Keep malformed or incomplete UTF-8 visible as individual bytes.
+        }
+      }
+      text += "\\x" + byte.toString(16).toUpperCase().padStart(2, "0");
+    }
+    return text;
+  }
+
+  function paintTape(example, machine, keepPage = false) {
+    shownTape = { example, machine };
+    const goal = byId("goal");
+    const hasTapeGoal = !inSandbox && example.goal !== null;
+    const pointer = machine?.pointer ?? 0;
+    if (!keepPage) tapeStart = pageStart(pointer);
+    const footprintEnd = footprintAtCaret.at(-1)?.[1] ?? 0;
+    const last = Math.max(inSandbox ? TAPE_PAGE_SIZE - 1 : 7, tapeEnd(example.start), machine?.rightmost ?? 0, footprintEnd);
+    tapeLast = inSandbox ? Number.MAX_SAFE_INTEGER : last;
+    if (!inSandbox && tapeStart > last) tapeStart = pageStart(last);
+    const end = Math.min(Number.MAX_SAFE_INTEGER, tapeStart + TAPE_PAGE_SIZE - 1);
+    const count = (inSandbox ? end : Math.min(end, last)) - tapeStart + 1;
+    buildCells(tape, count, inSandbox);
+    if (hasTapeGoal) buildCells(goal, count);
+    for (let slot = 0; slot < count; slot++) {
+      const index = tapeStart + slot;
+      const value = machine ? readCell(machine, index) : tapeValue(example.start, index);
+      const cell = tape.children[slot];
+      cell.dataset.index = index;
+      cell.style.setProperty("--cell-index", slot % 8);
+      cell.textContent = value;
+      cell.classList.toggle("pointer", index === pointer);
+      cell.classList.toggle("zero", value === 0);
+      cell.classList.toggle("used-by-call", footprintAtCaret.some(([first, last]) => index >= first && index <= last));
+      if (inSandbox) {
+        cell.disabled = Boolean(playback);
+        cell.setAttribute("aria-label", "セル " + index + "、値 " + value);
+      } else if (hasTapeGoal) {
+        const target = example.goal[index] ?? 0;
+        goal.children[slot].textContent = target;
+        goal.children[slot].classList.toggle("zero", target === 0);
+      }
+    }
+    if (!keepPage && machine && tape.children[pointer - tapeStart]) {
+      const cell = tape.children[pointer - tapeStart];
+      const left = cell.offsetLeft;
+      if (left < tape.scrollLeft) tape.scrollLeft = left;
+      if (left + cell.offsetWidth > tape.scrollLeft + tape.clientWidth) {
+        tape.scrollLeft = left + cell.offsetWidth - tape.clientWidth;
+      }
+    } else if (!keepPage) {
+      tape.scrollLeft = 0;
+    }
+    goal.scrollLeft = tape.scrollLeft;
+    const output = machine?.output ?? [];
+    const hasOutputGoal = example.goal === null;
+    byId("io-example").hidden = !hasOutputGoal;
+    byId("sandbox-output-line").hidden = !hasOutputGoal && (!(inSandbox || replayCase !== null) || !output.length);
+    if (hasOutputGoal) {
+      byId("io-example").textContent = "入力 " + example.input.join(" ") + " → 目標 " + example.output.join(" ");
+    }
+    if (inSandbox) {
+      byId("rule").textContent = job && !playback && machine
+        ? "セルをタップして途中の値を編集"
+        : "セルをタップして初期値を編集";
+    }
+    if (!byId("sandbox-output-line").hidden) {
+      sandboxOutput.textContent = hasOutputGoal
+        ? output.length ? output.slice(-256).join(" ") + " · " + formatOutput(output) : "—"
+        : formatOutput(output);
+    }
+  }
+
+  function panTape(delta) {
+    if (!shownTape || playback) return;
+    let left = tape.scrollLeft + delta;
+    const limit = tape.scrollWidth - tape.clientWidth;
+    const [first, second] = tape.children;
+    if (second) {
+      const pitch = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+      const shift = Math.max(1, Math.floor(limit / pitch));
+      const oldStart = tapeStart;
+      if (left < 0) tapeStart = Math.max(0, tapeStart - shift);
+      if (left > limit) tapeStart = Math.min(Math.max(tapeStart, tapeLast - TAPE_PAGE_SIZE + 1), tapeStart + shift);
+      if (oldStart !== tapeStart) {
+        paintTape(shownTape.example, shownTape.machine, true);
+        left += (oldStart - tapeStart) * pitch;
+      }
+    }
+    tape.scrollLeft = left;
+  }
+
+  function putInRanges(cells) {
+    const ranges = [];
+    for (const cell of [...cells].sort((a, b) => a - b)) {
+      const range = ranges.at(-1);
+      if (range && range[1] + 1 === cell) range[1] = cell;
+      else ranges.push([cell, cell]);
+    }
+    return ranges;
+  }
+
+  function makeLibraryEntry(stage, program, cells) {
+    const footprint = putInRanges(cells);
+    const work = footprint.filter(([, end]) => end >= stage.frame)
+      .map(([start, end]) => [Math.max(stage.frame, start), end]);
+    return { code: program.code, calls: [...program.calls], bindings: [...program.bindings], footprint, work };
+  }
+
+  function upgradeLibraryEntries() {
+    const previous = library();
+    for (const stage of stages) {
+      const name = stage.grant;
+      if (!name || !save.entries[name] || save.entries[name].footprint) continue;
+      const latest = record(stage.id).solutions.at(-1);
+      if (latest === undefined) continue;
+      try {
+        const program = compile(latest, previous);
+        const cells = new Set();
+        const samples = [stage.tests[0], stage.tests[Math.floor(stage.tests.length / 2)], stage.tests.at(-1)];
+        let complete = true;
+        for (const example of samples) {
+          const sample = createMachine(program, example, false, true);
+          if (!advance(sample, 35_000) || !matches(sample, example)) {
+            complete = false;
+            break;
+          }
+          for (const cell of sample.used) cells.add(cell);
+        }
+        if (complete) save.entries[name] = makeLibraryEntry(stage, program, cells);
+      } catch {
+        // An older saved solution may depend on a function snapshot no longer available.
+      }
+    }
+  }
+
+  function positionsForCall(segment, entry) {
+    const example = previewExample();
+    let pointer = 0;
+    try {
+      const program = compile(source.value, library());
+      const callStart = program.positions.indexOf(segment.start);
+      if (callStart !== -1) {
+        const preview = createMachine(program, example, false);
+        advance(preview, 35_000, callStart);
+        if (preview.ip === callStart) pointer = preview.pointer;
+      }
+    } catch {
+      // While an edit is incomplete, show the function's offsets from cell 0.
+    }
+    const footprint = entry.footprint ?? [[0, entry.slots.length - 1]];
+    if (segment.args) {
+      const slots = segment.args.slice(1, -1).split(",").map(Number);
+      if (slots.length === entry.slots.length && slots.every(value => Number.isSafeInteger(value) && value >= 0)) {
+        const cells = new Set(slots.filter((_, offset) => footprint.some(([a, b]) => offset >= a && offset <= b)));
+        const extraBase = Math.max(...slots) + 1 - slots.length;
+        const extra = footprint.filter(([, end]) => end >= slots.length)
+          .map(([start, end]) => [extraBase + Math.max(start, slots.length), extraBase + end]);
+        return [...putInRanges(cells), ...extra];
+      }
+    }
+    return footprint.map(([first, last]) => [first + pointer, last + pointer]);
+  }
+
+  function updateFootprintAtCaret() {
+    const caret = source.selectionStart;
+    const row = editorRows.find(row => caret >= row.start && caret <= row.end);
+    const segment = document.activeElement === source && source.selectionEnd === caret
+      ? row?.segments.find(segment => segment.call && segment.end === caret) : null;
+    const entry = segment && library()[segment.call];
+    const key = entry ? stageIndex + ":" + inSandbox + ":" + caret + ":" + source.value : "";
+    if (footprintKey === key) return;
+    footprintKey = key;
+    footprintAtCaret = entry ? positionsForCall(segment, entry) : [];
+    if (footprintAtCaret.length && !footprintAtCaret.some(([first, last]) => first < tapeStart + TAPE_PAGE_SIZE && last >= tapeStart)) {
+      tapeStart = pageStart(footprintAtCaret[0][0]);
+      tape.scrollLeft = 0;
+    }
+    if (shownTape) paintTape(shownTape.example, shownTape.machine, true);
+  }
+
+  function paintNavigation() {
+    const stage = stages[stageIndex];
+    stageTitle.textContent = inSandbox ? "コードテスト" : stage.label ?? stage.id;
+    previousStage.hidden = inSandbox;
+    nextStage.hidden = inSandbox;
+    sandboxButton.setAttribute("aria-pressed", inSandbox);
+    sandboxButton.title = inSandbox ? "ステージに戻る" : "コードテストを開く";
+    previousStage.disabled = stageIndex === 0;
+    nextStage.disabled = stageIndex === stages.length - 1 || !unlocked(stageIndex + 1);
+    stageList.replaceChildren(...stages.map((stage, index) => {
+      const { solutions, bestLength } = record(stage.id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "stage-choice";
+      button.disabled = !unlocked(index);
+      if (!inSandbox && index === stageIndex) button.setAttribute("aria-current", "step");
+
+      const state = document.createElement("span");
+      state.className = "stage-state";
+      if (solutions.length) {
+        state.classList.add("stage-result");
+        const check = document.createElement("span");
+        check.className = "check";
+        check.textContent = "✓";
+        check.setAttribute("aria-label", "クリア済み");
+        const counts = document.createElement("span");
+        const best = document.createElement("b");
+        best.textContent = bestLength ?? "—";
+        const target = document.createElement("b");
+        target.textContent = stage.target;
+        counts.append("最短 ", best, " / 目標 ", target, " 命令");
+        state.append(check, counts);
+      } else if (button.disabled) {
+        state.textContent = "未解禁";
+      }
+      button.append(stage.label ?? stage.id, state);
+      button.addEventListener("click", () => {
+        showStageList(false);
+        changeStage(index);
+      });
+      return button;
+    }));
+    history.hidden = inSandbox || !record().solutions.length;
+  }
+
+  function showStageList(visible) {
+    if (visible && playback) {
+      stop();
+      activeCharacter = -1;
+      paintEditor();
+      setStatus("停止");
+    }
+    playScreen.hidden = visible;
+    stageListScreen.hidden = !visible;
+    byId("top-actions").hidden = visible;
+    if (visible) byId("stage-list-title").focus();
+    else showStages.focus({ preventScroll: true });
+  }
+
+  function changeStage(index) {
+    if (index < 0 || index >= stages.length || !unlocked(index)) return;
+    if (inSandbox || index !== stageIndex) openStage(index);
+    stageTitle.focus({ preventScroll: true });
+  }
+
+  function paintContract(list, name) {
+    const { effect, sideEffect, zero, note } = builtins[name];
+    const rows = [["処理", effect], ["副作用", sideEffect]];
+    const notes = [];
+    if (zero.length) {
+      const positions = zero.map(offset => offset === 1 ? "右隣" : "右に " + offset + " つ先");
+      notes.push(positions.join("と") + "のセルは、呼び出す前に 0 にしておく。");
+    }
+    if (save.entries[name]?.work?.length) {
+      notes.push("黄色で示される追加の作業セルも呼び出す前に 0 にしておく。");
+    }
+    if (note) notes.push(note);
+    if (notes.length) rows.push(["備考", notes.join(" ")]);
+    list.replaceChildren(...rows.flatMap(([label, value]) => {
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const definition = document.createElement("dd");
+      definition.textContent = value;
+      return [term, definition];
+    }));
+  }
+
+  function showContract(name, sound = true) {
+    if (shownContract !== name) {
+      shownContract = name;
+      soundedContract = null;
+      contractTitle.textContent = name.toLowerCase();
+      contractTitle.dataset.piece = name;
+      paintContract(byId("contract-details"), name);
+      contractContent.hidden = false;
+      contractPanel.scrollTop = 0;
+    }
+    if (sound && soundedContract !== name && playNotes([
+      [820, 0, .056, .045, "sine"],
+      [1090, .022, .06, .03, "triangle"]
+    ])) soundedContract = name;
+  }
+
+  function restoreContract() {
+    if (pinnedContract) {
+      showContract(pinnedContract, false);
+      return;
+    }
+    shownContract = null;
+    soundedContract = null;
+    contractTitle.textContent = "関数の仕様";
+    delete contractTitle.dataset.piece;
+    contractContent.hidden = true;
+  }
+
+  function announceUnlock(name) {
+    unlockDialog.dataset.piece = name;
+    byId("unlock-name").textContent = name.toLowerCase();
+    paintContract(byId("unlock-details"), name);
+    setTimeout(() => {
+      if (!unlockDialog.open) unlockDialog.showModal();
+    }, 720);
+  }
+
+  function paintLibrary() {
+    const names = Object.keys(save.entries);
+    libraryArea.hidden = !names.length || (!inSandbox && Boolean(stages[stageIndex].commands));
+    libraryShelf.replaceChildren();
+    if (libraryArea.hidden) return;
+    for (const name of Object.keys(builtins).filter(name => names.includes(name))) {
+      const button = document.createElement("button");
+      button.type = "button";
+      const label = name.toLowerCase();
+      button.textContent = label;
+      button.dataset.piece = name;
+      button.addEventListener("pointerenter", event => {
+        if (event.pointerType !== "touch") showContract(name);
+      });
+      button.addEventListener("focus", () => showContract(name));
+      button.addEventListener("click", event => {
+        pinnedContract = name;
+        showContract(name);
+        const touch = event.pointerType === "touch"
+          || (!event.pointerType && event.detail > 0 && matchMedia("(pointer: coarse)").matches);
+        insert(" " + label + " ", !touch);
+      });
+      libraryShelf.append(button);
+    }
+  }
+
+  function toByte(text) {
+    const integer = text.normalize("NFKC").trim();
+    if (!/^[+-]?\d+$/.test(integer)) return 0;
+    return Math.max(0, Math.min(255, Number(integer)));
+  }
+
+  function parseBytes(text) {
+    return text.split(/[\s,]+/).filter(Boolean).map(toByte);
+  }
+
+  function sandboxStartValues() {
+    if (typeof sandbox.start === "string") {
+      return new Map(parseBytes(sandbox.start).map((value, index) => [index, value]).filter(([, value]) => value));
+    }
+    return new Map(Object.entries(sandbox.start ?? {}).map(([index, value]) => [Number(index), value]));
+  }
+
+  function sandboxExample() {
+    return { start: sandboxStartValues(), input: parseBytes(sandbox.input), goal: [] };
+  }
+
+  function previewExample() {
+    return inSandbox ? { start: sandboxStartValues(), goal: [] } : stages[stageIndex].tests[replayCase ?? 0];
+  }
+
+  function paintCaseControls() {
+    const stage = stages[stageIndex];
+    caseContext.hidden = inSandbox;
+    caseContext.textContent = replayCase === null ? "全 " + stage.tests.length + " ケース" :
+      "再試行 " + (replayCase + 1) + " / " + stage.tests.length;
+    failedCasePanel.hidden = inSandbox || failedCase === null;
+    if (failedCasePanel.hidden) return;
+    const example = stage.tests[failedCase];
+    const hasOutputGoal = example.goal === null;
+    byId("failed-case-title").textContent = (replayCase === null ? "失敗したケース " : "再試行中のケース ") +
+      (failedCase + 1) + " / " + stage.tests.length;
+    byId("failed-case-start-label").textContent = hasOutputGoal ? "入力" : "初期値";
+    byId("failed-case-start").textContent = "[ " + (hasOutputGoal ? example.input : example.start).join(", ") + " ]";
+    byId("failed-case-goal").textContent = "[ " + (hasOutputGoal ? example.output : example.goal).join(", ") + " ]";
+    replayButton.textContent = replayCase === null ? "このケースを試す" : "全ケースに戻る";
+  }
+
+  function toggleCaseReplay() {
+    if (inSandbox || failedCase === null || playback) return;
+    replayCase = replayCase === null ? failedCase : null;
+    paintCaseControls();
+    edited();
+  }
+
+  function editTapeCell(cell) {
+    const index = Number(cell.dataset.index);
+    const runningJob = job;
+    const start = runningJob ? null : sandboxStartValues();
+    const original = runningJob ? readCell(runningJob.machine, index) : start.get(index) ?? 0;
+    const replacement = document.createElement("div");
+    replacement.className = cell.className;
+    replacement.dataset.index = cell.dataset.index;
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "numeric";
+    input.enterKeyHint = "done";
+    input.className = "cell-value";
+    input.setAttribute("aria-label", "セル " + index + (runningJob ? " の値" : " の初期値"));
+    input.value = String(original);
+    replacement.append(input);
+
+    let finished = false;
+    function closeEditor(confirm, focusCell = false) {
+      if (finished) return;
+      const value = toByte(input.value);
+      finished = true;
+      replacement.replaceWith(cell);
+      if (confirm && value !== original) {
+        const scrollLeft = tape.scrollLeft;
+        if (runningJob && job === runningJob) {
+          writeCell(runningJob.machine, index, value);
+          paintTape(runningJob.example, runningJob.machine, true);
+        } else if (!runningJob) {
+          if (value) start.set(index, value);
+          else start.delete(index);
+          sandbox.start = Object.fromEntries(start);
+          edited(true);
+        }
+        tape.scrollLeft = scrollLeft;
+      }
+      if (focusCell) cell.focus({ preventScroll: true });
+    }
+
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === "Escape") {
+        event.preventDefault();
+        closeEditor(event.key === "Enter", true);
+      }
+    });
+    input.addEventListener("blur", () => closeEditor(true));
+    cell.replaceWith(replacement);
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
+  function openStage(index) {
+    stop();
+    resetCaseVerdicts();
+    failedCase = null;
+    replayCase = null;
+    inSandbox = index === null;
+    if (!inSandbox) stageIndex = index;
+    pinnedContract = null;
+    restoreContract();
+    const stage = stages[stageIndex];
+    save.stage = stage.id;
+    save.view = inSandbox ? "sandbox" : "stage";
+    source.value = inSandbox ? sandbox.draft : record().draft;
+    source.setSelectionRange(0, 0);
+    editor.scrollTop = 0;
+    editor.scrollLeft = 0;
+    activeCharacter = -1;
+    byId("goal-label").hidden = inSandbox;
+    byId("rule").textContent = stage.rule;
+    byId("rule").title = inSandbox ? "" : "ポインタはセル 0 に戻す";
+    const guide = byId("tutorial-guide");
+    guide.hidden = inSandbox || !stage.hint;
+    guide.textContent = stage.hint ?? "";
+    byId("goal-line").hidden = inSandbox || stage.tests[0].goal === null;
+    for (const command of byId("commands").children) {
+      command.hidden = !inSandbox && Boolean(stage.commands) && !stage.commands.includes(command.textContent);
+    }
+    sandboxSetup.hidden = !inSandbox;
+    if (inSandbox) sandboxInput.value = sandbox.input;
+    footprintKey = "";
+    footprintAtCaret = [];
+    paintNavigation();
+    paintLibrary();
+    paintCaseControls();
+    paintTape(previewExample());
+    paintEditor();
+    paintLength();
+    warning.textContent = "";
+    setStatus();
+    store();
+    if (storageFailed) setStatus("このブラウザでは保存できません", "error");
+  }
+
+  function edited(keepPage = false) {
+    stop();
+    resetCaseVerdicts();
+    (inSandbox ? sandbox : record()).draft = source.value;
+    store();
+    activeCharacter = -1;
+    footprintKey = footprintAtCaret.length ? "refresh" : "";
+    footprintAtCaret = [];
+    paintTape(previewExample(), undefined, keepPage);
+    paintEditor();
+    paintLength();
+    updateFootprintAtCaret();
+    setStatus(storageFailed ? "このブラウザでは保存できません" : "", storageFailed ? "error" : "");
+    warning.textContent = "";
+  }
+
+  function insert(text, focusEditor = true) {
+    if (focusEditor) {
+      source.focus({ preventScroll: true });
+      if (document.execCommand?.("insertText", false, text)) return;
+    }
+    source.setRangeText(text, source.selectionStart, source.selectionEnd, "end");
+    edited();
+  }
+
+  function setPlayback(next) {
+    playback = next;
+    runButton.textContent = next ? "■" : "▶";
+    runButton.setAttribute("aria-label", next ? "停止" : "実行");
+    runButton.title = next ? "停止" : "実行 (Ctrl / ⌘ + Enter)";
+    stepButton.disabled = next?.checking === true;
+    replayButton.disabled = Boolean(next);
+    if (inSandbox) for (const cell of tape.children) cell.disabled = Boolean(next);
+  }
+
+  function stop() {
+    setPlayback(null);
+    job = null;
+  }
+
+  function finish(stage, program, text, used) {
+    const wasComplete = allCleared();
+    const current = record();
+    const previous = current.solutions.indexOf(text);
+    if (previous !== -1) current.solutions.splice(previous, 1);
+    current.solutions.push(text);
+    rememberLength(current, program);
+    const name = stage.grant;
+    const unlockedFunction = name && !save.entries[name] ? name : "";
+    if (name) {
+      save.entries[name] = makeLibraryEntry(stage, program, used);
+      footprintKey = "";
+      footprintAtCaret = [];
+      updateFootprintAtCaret();
+    }
+    const completed = !save.completionShown && allCleared() && (!wasComplete || stage.id === "chief");
+    if (completed) save.completionShown = true;
+    store();
+    paintLibrary();
+    paintNavigation();
+    failedCase = null;
+    paintCaseControls();
+    setStatus(storageFailed ? "保存できませんでした" : "", storageFailed ? "error" : "");
+    if (unlockedFunction) announceUnlock(unlockedFunction);
+    paintLength();
+    celebrate(completed);
+  }
+
+  function begin() {
+    resetCaseVerdicts();
+    const stage = inSandbox ? null : stages[stageIndex];
+    const text = source.value;
+    warning.textContent = "";
+    setStatus();
+    activeCharacter = -1;
+    paintEditor();
+    const example = stage ? stage.tests[replayCase ?? 0] : sandboxExample();
+    paintTape(example);
+    try {
+      const program = compile(text, stage?.commands ? {} : library());
+      if (stage?.commands && [...program.code].some(command => !stage.commands.includes(command))) {
+        throw new Error("使える命令 · " + [...stage.commands].join(" "));
+      }
+      job = {
+        stage, example, text, program, replay: replayCase,
+        machine: createMachine(program, example, save.warnings, Boolean(stage?.grant && replayCase === null))
+      };
+      return job;
+    } catch (error) {
+      setStatus(error.message, "error");
+      return null;
+    }
+  }
+
+  function showExecution(example, machine, showNext = false) {
+    activeCharacter = showNext ? machine.program.positions[machine.ip] ?? -1 : -1;
+    paintEditor();
+    paintTape(example, machine);
+  }
+
+  const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+  function resetCaseVerdicts() {
+    caseResult.hidden = true;
+    caseVerdict.hidden = true;
+    caseGauge.hidden = true;
+  }
+
+  function paintCaseGauge(passed, total) {
+    const label = passed + " / " + total + " ケース通過";
+    caseGauge.setAttribute("aria-valuemax", total);
+    caseGauge.setAttribute("aria-valuenow", passed);
+    caseGauge.setAttribute("aria-valuetext", label);
+    caseGaugeFill.style.transform = "scaleX(" + passed / total + ")";
+    caseGaugeLabel.textContent = label;
+    caseResult.hidden = false;
+    caseGauge.hidden = false;
+  }
+
+  function showCaseVerdict(index, result) {
+    const label = document.createElement("span");
+    label.textContent = "テストケース " + (index + 1);
+    const verdict = document.createElement("strong");
+    verdict.textContent = result;
+    caseVerdict.dataset.kind = result.toLowerCase();
+    caseVerdict.replaceChildren(label, verdict);
+    caseResult.hidden = false;
+    caseVerdict.hidden = false;
+  }
+
+  function caseDelay(index, total) {
+    const interval = total <= 16 || index < 3 || index === total - 1 ? 255 : 85;
+    return Math.max(4, Math.round(interval * speedOptions[speedIndex].delay / speedOptions[0].delay));
+  }
+
+  async function judge(current) {
+    const { stage, example: firstExample, program, machine: preview, replay, text } = current;
+    const turn = { checking: true };
+    setPlayback(turn);
+    let firstWarning = "";
+    const used = new Set();
+    const tests = stage && replay === null ? stage.tests : [firstExample];
+    if (stage && replay === null) paintCaseGauge(0, tests.length);
+    for (const [index, example] of tests.entries()) {
+      const machine = index === 0 ? preview : createMachine(program, example, save.warnings, Boolean(stage?.grant));
+      while (!advance(machine, 24_000)) {
+        await wait(0);
+        if (playback !== turn) return;
+      }
+      firstWarning ||= machine.warning;
+      if (!stage) {
+        stop();
+        showExecution(example, machine);
+        warning.textContent = firstWarning;
+        setStatus(machine.error || "実行完了", machine.error ? "error" : "");
+        return;
+      }
+      if (!matches(machine, example)) {
+        showCaseVerdict(replay ?? index, machine.error ? "RE" : "WA");
+        stop();
+        showExecution(example, machine);
+        warning.textContent = firstWarning;
+        const detail = machine.error || (machine.pointer !== 0 ? "ポインタをセル 0 に戻す" :
+          example.goal === null ? "出力が目標と一致しません" :
+          machine.output.length ? "出力は空にする" : "目標と一致しません");
+        if (replay === null) failedCase = index;
+        paintCaseControls();
+        setStatus("× · " + detail, "error");
+        return;
+      }
+      showCaseVerdict(replay ?? index, "AC");
+      if (replay !== null) {
+        stop();
+        showExecution(example, machine);
+        warning.textContent = firstWarning;
+        setStatus();
+        return;
+      }
+      if (machine.used) for (const cell of machine.used) used.add(cell);
+      showExecution(example, machine);
+      paintCaseGauge(index + 1, tests.length);
+      await wait(caseDelay(index, tests.length));
+      if (playback !== turn) return;
+    }
+    stop();
+    showExecution(stage.tests[0], preview);
+    warning.textContent = firstWarning;
+    finish(stage, program, text, used);
+  }
+
+  async function run() {
+    if (playback) {
+      stop();
+      activeCharacter = -1;
+      paintEditor();
+      setStatus("停止");
+      return;
+    }
+    armSound();
+    const current = job || begin();
+    if (!current) return;
+    if (save.instant || current.stage?.skipAnimation) return judge(current);
+
+    const turn = { checking: false };
+    const { example, machine } = current;
+    setPlayback(turn);
+    showExecution(example, machine, true);
+    while (playback === turn) {
+      await wait(speedOptions[speedIndex].delay);
+      if (playback !== turn) return;
+      const done = advance(machine, 1);
+      showExecution(example, machine, !done);
+      warning.textContent = machine.warning;
+      if (done) return judge(current);
+    }
+  }
+
+  function step() {
+    if (playback?.checking) return;
+    armSound();
+    setPlayback(null);
+    const current = job || begin();
+    if (!current) return;
+    const { example, machine } = current;
+    const done = advance(machine, 1);
+    showExecution(example, machine, !done);
+    warning.textContent = machine.warning;
+    if (done) return judge(current);
+  }
+
+  function paintSpeed() {
+    const { label } = speedOptions[speedIndex];
+    speed.textContent = label;
+    speed.setAttribute("aria-label", "実行速度 " + label + "。押すと切り替え");
+  }
+
+  for (const op of "+-<>[],.") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = op;
+    button.dataset.piece = pieceKinds[op];
+    button.addEventListener("click", () => insert(op));
+    byId("commands").append(button);
+  }
+
+  for (let index = 0; index < 14; index++) {
+    const spark = document.createElement("span");
+    spark.className = "clear-spark";
+    spark.style.setProperty("--angle", (index * 360 / 14) + "deg");
+    spark.style.setProperty("--reach", (45 + index * 29 % 71) + "px");
+    clearBurst.append(spark);
+  }
+
+  libraryArea.addEventListener("pointerleave", () => {
+    if (!libraryArea.contains(document.activeElement)) restoreContract();
+  });
+  libraryArea.addEventListener("focusout", event => {
+    if (!libraryArea.contains(event.relatedTarget) && !libraryArea.matches(":hover")) restoreContract();
+  });
+  document.addEventListener("pointerdown", armSound, { capture: true, passive: true });
+  document.addEventListener("keydown", armSound, true);
+  soundToggle.checked = save.sound !== false;
+  soundToggle.addEventListener("change", () => {
+    save.sound = soundToggle.checked;
+    store();
+  });
+
+  const warnToggle = byId("warn-toggle");
+  warnToggle.checked = save.warnings;
+  warnToggle.addEventListener("change", () => {
+    save.warnings = warnToggle.checked;
+    if (!save.warnings) warning.textContent = "";
+    store();
+  });
+  instantToggle.checked = Boolean(save.instant);
+  instantToggle.addEventListener("change", () => {
+    save.instant = instantToggle.checked;
+    store();
+  });
+  paintSpeed();
+  speed.addEventListener("click", () => {
+    speedIndex = (speedIndex + 1) % speedOptions.length;
+    save.speed = speedOptions[speedIndex].key;
+    paintSpeed();
+    store();
+  });
+  previousStage.addEventListener("click", () => changeStage(stageIndex - 1));
+  nextStage.addEventListener("click", () => changeStage(stageIndex + 1));
+  showStages.addEventListener("click", () => showStageList(true));
+  sandboxButton.addEventListener("click", () => {
+    openStage(inSandbox ? stageIndex : null);
+    stageTitle.focus({ preventScroll: true });
+  });
+  tape.addEventListener("click", event => {
+    if (!inSandbox || playback) return;
+    const cell = event.target.closest("button.cell");
+    if (cell) editTapeCell(cell);
+  });
+  sandboxInput.addEventListener("input", () => {
+    sandbox.input = sandboxInput.value;
+    edited();
+  });
+  byId("leave-stage-list").addEventListener("click", () => showStageList(false));
+  stageListScreen.addEventListener("keydown", event => {
+    if (event.key === "Escape") showStageList(false);
+  });
+  function applyEditorZoom(value) {
+    const percent = Math.min(maxEditorZoom, Math.max(minEditorZoom, value));
+    save.editorZoom = percent;
+    editor.style.setProperty("--editor-zoom", percent / 100);
+    zoomValue.value = percent + "%";
+    zoomOut.disabled = percent === minEditorZoom;
+    zoomIn.disabled = percent === maxEditorZoom;
+    paintEditorSelection();
+  }
+
+  function reflectEditorHeight() {
+    const height = Math.round(editor.getBoundingClientRect().height);
+    if (height < minEditorHeight) return;
+    editorResize.setAttribute("aria-valuenow", height);
+    editorResize.setAttribute("aria-valuetext", height + " ピクセル");
+  }
+
+  function resizeEditor(height) {
+    const size = Math.min(maxEditorHeight, Math.max(minEditorHeight, Math.round(height)));
+    editor.style.setProperty("--editor-height", size + "px");
+    reflectEditorHeight();
+    paintEditorSelection();
+    return size;
+  }
+
+  applyEditorZoom(Number.isFinite(save.editorZoom) ? save.editorZoom : 100);
+  if (Number.isFinite(save.editorHeight)) resizeEditor(save.editorHeight);
+  else reflectEditorHeight();
+
+  zoomOut.addEventListener("click", () => {
+    applyEditorZoom(save.editorZoom - 10);
+    store();
+  });
+  zoomIn.addEventListener("click", () => {
+    applyEditorZoom(save.editorZoom + 10);
+    store();
+  });
+  editorResize.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || editorDrag) return;
+    editorDrag = { id: event.pointerId, y: event.clientY, initial: editor.getBoundingClientRect().height };
+    editorResize.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  editorResize.addEventListener("pointermove", event => {
+    if (editorDrag?.id !== event.pointerId) return;
+    editorDrag.size = resizeEditor(editorDrag.initial + event.clientY - editorDrag.y);
+  });
+  editorResize.addEventListener("lostpointercapture", event => {
+    if (editorDrag?.id !== event.pointerId) return;
+    if (editorDrag.size !== undefined) {
+      save.editorHeight = editorDrag.size;
+      store();
+    }
+    editorDrag = null;
+  });
+  editorResize.addEventListener("keydown", event => {
+    const height = editor.getBoundingClientRect().height;
+    const sizes = { ArrowUp: height + 24, ArrowDown: height - 24, Home: minEditorHeight, End: maxEditorHeight };
+    if (!Object.hasOwn(sizes, event.key)) return;
+    event.preventDefault();
+    save.editorHeight = resizeEditor(sizes[event.key]);
+    store();
+  });
+  window.addEventListener("resize", reflectEditorHeight);
+  settingsButton.addEventListener("click", () => preferences.showModal());
+  byId("preferences-close").addEventListener("click", () => preferences.close());
+  byId("unlock-close").addEventListener("click", () => unlockDialog.close());
+  async function copyBrainfuck() {
+    try {
+      const expanded = exportBrainfuck(compile(source.value, library(), false));
+      try {
+        await navigator.clipboard.writeText(expanded);
+      } catch {
+        const field = document.createElement("textarea");
+        field.value = expanded;
+        field.readOnly = true;
+        field.style.cssText = "position:fixed;left:0;top:0;opacity:0;pointer-events:none;";
+        document.body.append(field);
+        field.select();
+        let copied;
+        try { copied = document.execCommand("copy"); }
+        finally { field.remove(); }
+        if (!copied) throw new Error("クリップボードにコピーできませんでした");
+        copyButton.focus({ preventScroll: true });
+      }
+      clearTimeout(copyFeedback);
+      copyButton.textContent = "✓ コピー";
+      copyFeedback = setTimeout(() => { copyButton.textContent = copyLabel; }, 1300);
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  }
+
+  copyButton.addEventListener("click", copyBrainfuck);
+  history.addEventListener("click", () => {
+    const latest = record().solutions.at(-1);
+    if (latest === undefined) return;
+    source.value = latest;
+    edited();
+  });
+  source.addEventListener("input", () => {
+    edited();
+    paintEditorSelection(true);
+  });
+  source.addEventListener("focus", () => paintEditorSelection(true));
+  source.addEventListener("blur", () => paintEditorSelection());
+  source.addEventListener("select", () => paintEditorSelection());
+  source.addEventListener("keyup", () => paintEditorSelection(true));
+  document.addEventListener("selectionchange", () => {
+    if (document.activeElement === source) paintEditorSelection();
+  });
+  source.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    event.preventDefault();
+    const cursor = editorOffset(event.clientX, event.clientY);
+    mouseAnchor = event.shiftKey
+      ? (source.selectionDirection === "backward" ? source.selectionEnd : source.selectionStart)
+      : cursor;
+    source.focus({ preventScroll: true });
+    source.setPointerCapture(event.pointerId);
+    selectEditorText(mouseAnchor, cursor);
+  });
+  source.addEventListener("pointermove", event => {
+    if (mouseAnchor !== undefined && source.hasPointerCapture(event.pointerId)) {
+      selectEditorText(mouseAnchor, editorOffset(event.clientX, event.clientY));
+    }
+  });
+  source.addEventListener("lostpointercapture", () => { mouseAnchor = undefined; });
+  source.addEventListener("click", event => {
+    if (event.pointerType !== "touch") return;
+    const cursor = editorOffset(event.clientX, event.clientY);
+    selectEditorText(cursor, cursor);
+  });
+  tapeBlock.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0 || !event.target.closest(".cells")) return;
+    suppressTapeClick = false;
+    if (playback || event.target.closest("input")) return;
+    tapeDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  });
+  tapeBlock.addEventListener("pointermove", event => {
+    if (tapeDrag?.id !== event.pointerId || !(event.buttons & 1) || playback) return;
+    const delta = tapeDrag.x - event.clientX;
+    if (!tapeDrag.moved) {
+      if (Math.abs(delta) < 5 || Math.abs(delta) < Math.abs(event.clientY - tapeDrag.y)) return;
+      tapeDrag.moved = true;
+      suppressTapeClick = true;
+      tapeBlock.setPointerCapture(event.pointerId);
+      tapeBlock.classList.add("dragging");
+    }
+    tapeDrag.x = event.clientX;
+    panTape(delta);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    tapeBlock.addEventListener(type, event => {
+      if (tapeDrag?.id !== event.pointerId) return;
+      tapeDrag = null;
+      tapeBlock.classList.remove("dragging");
+    });
+  }
+  tapeBlock.addEventListener("click", event => {
+    if (!suppressTapeClick || !event.detail) return;
+    suppressTapeClick = false;
+    event.stopPropagation();
+  }, true);
+  tape.addEventListener("keydown", event => {
+    if (event.target !== tape || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    panTape(event.key === "ArrowLeft" ? -61 : 61);
+  });
+  tape.addEventListener("scroll", event => { byId("goal").scrollLeft = event.target.scrollLeft; });
+  replayButton.addEventListener("click", toggleCaseReplay);
+  runButton.addEventListener("click", run);
+  stepButton.addEventListener("click", step);
+  source.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      run();
+    }
+  });
+  upgradeLibraryEntries();
+  restoreBestLengths();
+  openStage(inSandbox ? null : stageIndex);
+})();

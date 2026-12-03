@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>TAPE/8</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/core.js"></script>
+  <script defer src="js/stages.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <main class="game">
+    <header class="top">
+      <h1><img class="wordmark" src="assets/wordmark.webp" alt="TAPE/8"></h1>
+      <div id="top-actions" class="top-actions">
+        <button type="button" id="open-sandbox" aria-pressed="false">コードテスト</button>
+        <button id="settings" type="button" class="icon" aria-label="設定" title="設定">⚙</button>
+      </div>
+    </header>
+
+    <section id="stage-list-screen" aria-labelledby="stage-list-title" hidden>
+      <header class="stage-list-heading">
+        <h2 id="stage-list-title" tabindex="-1">ステージ一覧</h2>
+        <button type="button" id="leave-stage-list">戻る</button>
+      </header>
+      <nav id="stage-list" aria-label="ステージ一覧"></nav>
+    </section>
+
+    <div id="play-screen">
+      <section class="puzzle" aria-labelledby="stage-title">
+        <header class="puzzle-head">
+          <div class="stage-heading">
+            <div class="title">
+              <h2 id="stage-title" tabindex="-1"></h2>
+            </div>
+            <nav class="stage-arrows" aria-label="ステージ移動">
+              <button type="button" class="icon" id="previous-stage" aria-label="前のステージ" title="前のステージ">‹</button>
+              <button type="button" class="icon" id="next-stage" aria-label="次のステージ" title="次のステージ">›</button>
+              <button type="button" id="show-stages" aria-controls="stage-list-screen">一覧</button>
+            </nav>
+          </div>
+          <div class="stage-rule">
+            <p class="stage-goal"><span id="goal-label" hidden>目標</span><span id="rule"></span></p>
+            <span id="case-context" hidden></span>
+          </div>
+          <p id="tutorial-guide" hidden></p>
+        </header>
+        <div class="tape-block" id="tape-block">
+          <div class="tape-line"><span title="実行中のテープ" aria-hidden="true">▸</span><div id="tape" class="cells" role="group" aria-label="現在のテープ。ドラッグまたは左右キーで表示範囲を移動" tabindex="0"></div></div>
+          <div class="tape-line" id="goal-line"><span title="目標" aria-hidden="true">◎</span><div id="goal" class="cells" aria-label="目標のテープ"></div></div>
+          <div id="clear-burst" aria-hidden="true" hidden></div>
+        </div>
+      </section>
+
+      <details id="sandbox-setup" hidden>
+        <summary>入力</summary>
+        <div class="sandbox-fields">
+          <label><code>,</code> が読む値<input id="sandbox-input" aria-label="カンマ命令で読む値を順に入力" placeholder="例 65 66" spellcheck="false"></label>
+        </div>
+      </details>
+      <section class="console" aria-label="コード">
+        <div class="console-top">
+          <div id="commands" aria-label="命令を挿入"></div>
+          <div class="editor-zoom" role="group" aria-label="エディタの文字サイズ">
+            <span aria-hidden="true">size</span>
+            <button type="button" id="zoom-out" aria-label="文字を小さくする">−</button>
+            <output id="zoom-value" for="zoom-out zoom-in">100%</output>
+            <button type="button" id="zoom-in" aria-label="文字を大きくする">+</button>
+          </div>
+        </div>
+        <div class="editor" id="editor">
+          <div class="editor-paper" id="editor-paper">
+            <div id="mirror" aria-hidden="true"></div>
+            <div class="editor-selection" id="editor-selection" aria-hidden="true"></div>
+            <textarea id="source" aria-label="BFコード" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+          </div>
+        </div>
+        <div id="editor-resize" role="slider" tabindex="0" aria-label="エディタの高さ"
+             aria-orientation="vertical" aria-valuemin="104" aria-valuemax="1200" aria-valuenow="200"></div>
+        <div class="console-bottom">
+          <div class="controls">
+            <button type="button" class="run icon" id="run" aria-label="実行" title="実行 (Ctrl / ⌘ + Enter)">▶</button>
+            <button type="button" id="step" class="icon" aria-label="1命令進める" title="ステップ実行">▸│</button>
+            <button type="button" id="speed" aria-label="実行速度 ×1" title="実行速度を切り替え">×1</button>
+          </div>
+          <div class="controls code-actions">
+            <output id="length" hidden aria-label="展開後の命令数"></output>
+            <button type="button" id="copy-bf">展開したコードをコピー</button>
+            <button type="button" id="history" title="最後に正解したコードをロード" hidden>↶ 解法</button>
+          </div>
+        </div>
+        <div id="library-area" hidden>
+          <div id="library" aria-label="ライブラリ"></div>
+          <section id="contract" aria-labelledby="contract-name" aria-live="polite" tabindex="0">
+            <h2 id="contract-name">関数の仕様</h2>
+            <div id="contract-content" hidden>
+              <dl class="contract-details" id="contract-details"></dl>
+              <p class="contract-note">ポインタは呼び出した位置に戻ります。</p>
+            </div>
+          </section>
+        </div>
+      </section>
+      <p id="io-example" hidden></p>
+      <p id="sandbox-output-line" hidden><span>出力</span><output id="sandbox-output" aria-live="off"></output></p>
+      <section id="case-result" aria-label="テストケース判定" hidden>
+        <div id="case-verdict" hidden></div>
+        <div id="case-gauge" role="progressbar" aria-label="通過したケース数" aria-valuemin="0" hidden>
+          <span id="case-gauge-fill" aria-hidden="true"></span>
+          <span id="case-gauge-label" aria-hidden="true"></span>
+        </div>
+      </section>
+      <p id="status" role="status"></p>
+      <section id="failed-case" aria-labelledby="failed-case-title" hidden>
+        <div id="failed-case-header">
+          <h2 id="failed-case-title"></h2>
+          <button type="button" id="case-replay">このケースを試す</button>
+        </div>
+        <dl>
+          <dt id="failed-case-start-label">初期値</dt><dd id="failed-case-start"></dd>
+          <dt>目標</dt><dd id="failed-case-goal"></dd>
+        </dl>
+      </section>
+      <p id="warning" role="status"></p>
+    </div>
+  </main>
+
+  <dialog id="unlock-dialog" aria-labelledby="unlock-title">
+    <header>
+      <h2 id="unlock-title"><code id="unlock-name"></code> を解放</h2>
+      <button type="button" class="icon" id="unlock-close" aria-label="閉じる" autofocus>×</button>
+    </header>
+    <dl class="contract-details" id="unlock-details"></dl>
+    <p class="contract-note">ポインタは呼び出した位置に戻ります。</p>
+  </dialog>
+  <dialog id="preferences" aria-labelledby="preferences-title">
+    <header>
+      <h2 id="preferences-title">設定</h2>
+      <button type="button" class="icon" id="preferences-close" aria-label="閉じる" autofocus>×</button>
+    </header>
+    <label><input type="checkbox" id="warn-toggle"> ゼロ保証の警告</label>
+    <label><input type="checkbox" id="instant-toggle"> 命令をまとめて実行</label>
+    <label><input type="checkbox" id="sound-toggle"> 効果音</label>
+  </dialog>
+  <div id="completion-banner" role="status" aria-live="polite" hidden>
+    <span class="completion-panel" id="completion-label"></span>
+  </div>
+</body>
+</html>
