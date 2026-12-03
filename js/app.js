@@ -76,10 +76,13 @@
   const contractContent = byId("contract-content");
   let shownContract = null;
   let pinnedContract = null;
+  const clearDialog = byId("clear-dialog");
+  const clearMessage = byId("clear-message");
+  const clearNextButton = byId("clear-next");
+  const clearCloseButton = byId("clear-close");
   const unlockDialog = byId("unlock-dialog");
   const warning = byId("warning");
   const status = byId("status");
-  const completionBanner = byId("completion-banner");
   const key = "tape8.save.v1";
   const speedOptions = [
     { key: "normal", label: ">", multiplier: 1, delay: 144, budget: 1 },
@@ -274,11 +277,16 @@
       tapeBlock.classList.add("solved");
       playClearSound();
       clearTimer = setTimeout(() => { clearBurst.hidden = true; }, 1200);
-      if (completed) {
-        completionBanner.hidden = false;
-        byId("completion-label").textContent = "全ステージクリア！";
-        setTimeout(() => { completionBanner.hidden = true; }, 2700);
-      }
+      const nextIndex = stageIndex + 1;
+      const next = stages[nextIndex];
+      const canGoNext = Boolean(next && unlocked(nextIndex));
+      clearNextButton.hidden = !canGoNext;
+      clearMessage.textContent = completed
+        ? "全ステージクリア！おめでとうございます。"
+        : canGoNext
+          ? `次のステージは「${next.label ?? next.id}」です。`
+          : "すべてのテストケースに合格しました。";
+      if (!clearDialog.open) clearDialog.showModal();
     }, 350);
   }
 
@@ -759,7 +767,11 @@
     byId("unlock-name").textContent = name.toLowerCase();
     paintContract(byId("unlock-details"), name);
     setTimeout(() => {
-      if (!unlockDialog.open) unlockDialog.showModal();
+      const showUnlock = () => {
+        if (!unlockDialog.open) unlockDialog.showModal();
+      };
+      if (clearDialog.open) clearDialog.addEventListener("close", showUnlock, { once: true });
+      else showUnlock();
     }, 720);
   }
 
@@ -1287,7 +1299,11 @@
     button.type = "button";
     button.textContent = op;
     button.dataset.piece = pieceKinds[op];
-    button.addEventListener("click", () => insert(op));
+    button.addEventListener("click", event => {
+      const touch = event.pointerType === "touch"
+        || (!event.pointerType && event.detail > 0 && matchMedia("(pointer: coarse)").matches);
+      insert(op, !touch);
+    });
     byId("commands").append(button);
   }
 
@@ -1341,7 +1357,6 @@
     resumeCopy = false;
     stageIndex = 0;
     inSandbox = false;
-    completionBanner.hidden = true;
     preferences.close();
     openStage(0);
     setStatus(storageFailed ? "進捗をリセットしましたが、保存できませんでした" : "ゲームの進捗をリセットしました",
@@ -1463,6 +1478,13 @@
   settingsButton.addEventListener("click", () => preferences.showModal());
   byId("preferences-close").addEventListener("click", () => preferences.close());
   byId("unlock-close").addEventListener("click", () => unlockDialog.close());
+  clearNextButton.addEventListener("click", () => {
+    const nextIndex = stageIndex + 1;
+    if (!stages[nextIndex] || !unlocked(nextIndex)) return;
+    clearDialog.close();
+    changeStage(nextIndex);
+  });
+  clearCloseButton.addEventListener("click", () => clearDialog.close());
   async function copyBrainfuck() {
     try {
       const expanded = exportBrainfuck(compile(source.value, library(), false));

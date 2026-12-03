@@ -100,11 +100,11 @@
              aria-orientation="vertical" aria-valuemin="104" aria-valuemax="1200" aria-valuenow="200"></div>
         <div class="console-bottom">
           <div class="controls">
-            <button type="button" class="run icon" id="run" aria-label="実行" title="実行 (Ctrl / ⌘ + Enter)">▶</button>
+            <button type="button" class="run icon" id="run" aria-label="提出" title="提出 (Ctrl / ⌘ + Enter)">▶</button>
             <button type="button" class="icon" id="run-case" aria-label="ケースだけ実行" title="現在のケースだけ実行">▶</button>
             <button type="button" id="step" class="icon" aria-label="1命令進める" title="ステップ実行">▸│</button>
             <button type="button" class="icon" id="reset-case" aria-label="ケースをリセット" title="現在のケースをリセット">↺</button>
-            <button type="button" id="speed" aria-label="実行速度 ×1" title="実行速度を切り替え">×1</button>
+            <button type="button" id="speed" aria-label="実行速度 >、1倍" title="実行速度を切り替え">&gt;</button>
           </div>
           <div class="controls code-actions">
             <output id="length" hidden aria-label="展開後の命令数"></output>
@@ -130,6 +130,14 @@
     </div>
   </main>
 
+  <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-message">
+    <h2 id="clear-title">クリア！</h2>
+    <p id="clear-message"></p>
+    <div class="clear-actions">
+      <button type="button" id="clear-next">次のステージへ</button>
+      <button type="button" id="clear-close" autofocus>閉じる</button>
+    </div>
+  </dialog>
   <dialog id="unlock-dialog" aria-labelledby="unlock-title">
     <header>
       <h2 id="unlock-title"><code id="unlock-name"></code> を解放</h2>
@@ -153,8 +161,5 @@
       <button type="button" id="debug-clear-all">全ステージをクリア済みにする</button>
     </section>
   </dialog>
-  <div id="completion-banner" role="status" aria-live="polite" hidden>
-    <span class="completion-panel" id="completion-label"></span>
-  </div>
 </body>
 </html>

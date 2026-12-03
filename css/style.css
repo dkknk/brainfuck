@@ -380,7 +380,6 @@ button.cell:focus-visible { outline-offset: -2px; }
   overflow: hidden;
   font-size: calc(clamp(7px, calc(42px / var(--digits)), 11px) * var(--editor-zoom));
 }
-.legacy-args { padding-left: 3px; color: #b8c5b5; font-size: calc(12px * var(--editor-zoom)); }
 .editor-selection, .editor-caret { position: absolute; pointer-events: none; }
 .editor-selection { inset: 0; z-index: 1; }
 .editor-caret {
@@ -404,6 +403,8 @@ button.cell:focus-visible { outline-offset: -2px; }
 #speed, #history, #copy-bf { color: var(--muted); font-size: 13px; }
 #copy-bf { min-inline-size: calc(11em + 22px); white-space: nowrap; }
 #speed { min-width: 49px; font-family: var(--mono); }
+#run-case { color: var(--text); }
+#reset-case { color: var(--muted); }
 #step { letter-spacing: -.18em; padding-right: 12px; }
 #length { font: 13px var(--mono); color: var(--accent); white-space: nowrap; }
 .console-bottom { flex-wrap: wrap; }
@@ -415,6 +416,7 @@ button.cell:focus-visible { outline-offset: -2px; }
   align-items: center;
   justify-content: space-between;
   gap: 9px;
+  width: 60px;
   min-height: 28px;
   padding: 4px 8px;
   border: 1px solid var(--border);
@@ -423,9 +425,11 @@ button.cell:focus-visible { outline-offset: -2px; }
   color: var(--text);
   font: 13px var(--mono);
 }
+#case-verdict > strong { min-width: 3em; text-align: center; }
 #case-verdict[data-kind="ac"] strong { color: var(--accent); }
 #case-verdict[data-kind="wa"] strong,
 #case-verdict[data-kind="re"] strong { color: var(--error); }
+#case-verdict[data-kind="実行中"] strong { color: var(--muted); }
 #case-gauge {
   position: relative;
   isolation: isolate;
@@ -449,12 +453,7 @@ button.cell:focus-visible { outline-offset: -2px; }
   transform-origin: left;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #case-gauge-fill { transition: transform 110ms ease-out; }
-  #case-verdict strong { animation: verdict-stamp 170ms ease-out both; }
-  @keyframes verdict-stamp {
-    from { opacity: .55; transform: scale(1.24); }
-    to { opacity: 1; transform: scale(1); }
-  }
+  #case-gauge-fill { transition: transform 220ms linear; }
 }
 #failed-case {
   margin-top: 4px;
@@ -536,53 +535,15 @@ dialog input { accent-color: var(--accent); }
   color: var(--warning);
   border-color: var(--warning);
 }
-#completion-banner {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  z-index: 5;
-  pointer-events: none;
-}
-.completion-panel {
-  position: relative;
-  padding: 20px clamp(19px, 6vw, 42px);
-  border: 1px solid #b4de83;
-  border-radius: 8px;
-  background: radial-gradient(ellipse at 50% 10%, #465c33, #222d1e 80%);
-  box-shadow: 0 0 40px #acdf675c, 0 12px 28px #0008;
-  color: #efffcf;
+#clear-dialog {
+  width: 390px;
   text-align: center;
-  font-size: clamp(22px, 6.5vw, 34px);
-  font-weight: 850;
-  letter-spacing: .02em;
 }
-.completion-panel::before {
-  position: absolute;
-  inset: -1px;
-  border: 1px solid #d6ff9d;
-  border-radius: inherit;
-  opacity: 0;
-  content: "";
-}
+#clear-title { color: var(--accent); font-size: 28px; }
+#clear-message { margin-top: 10px; color: var(--muted); }
+.clear-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+#clear-next { color: var(--accent); border-color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  #completion-banner:not([hidden]) { animation: completion-fade 2.7s both; }
-  .completion-panel { animation: completion-pop 430ms cubic-bezier(.18,.8,.33,1.18) both; }
-  .completion-panel::before { animation: completion-halo 800ms 140ms ease-out both; }
-  @keyframes completion-fade {
-    0%, 78% { opacity: 1; }
-    100% { opacity: 0; }
-  }
-  @keyframes completion-pop {
-    0% { opacity: 0; transform: scale(.76) translateY(10px); }
-    70% { opacity: 1; transform: scale(1.07); }
-    100% { opacity: 1; transform: scale(1); }
-  }
-  @keyframes completion-halo {
-    0% { opacity: .9; transform: scale(1); }
-    100% { opacity: 0; transform: scale(1.22, 1.6); }
-  }
   .tape-block.solved .cell {
     animation: tape-flash 780ms ease-out both;
     animation-delay: calc(var(--cell-index) * 28ms);
