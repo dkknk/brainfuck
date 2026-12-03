@@ -83,6 +83,8 @@
   const unlockDialog = byId("unlock-dialog");
   const warning = byId("warning");
   const status = byId("status");
+  const celebrationLeadIn = 350;
+  const clearBurstDuration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200;
   const key = "tape8.save.v1";
   const speedOptions = [
     { key: "normal", label: ">", multiplier: 1, delay: 144, budget: 1 },
@@ -276,18 +278,20 @@
       clearBurst.hidden = false;
       tapeBlock.classList.add("solved");
       playClearSound();
-      clearTimer = setTimeout(() => { clearBurst.hidden = true; }, 1200);
-      const nextIndex = stageIndex + 1;
-      const next = stages[nextIndex];
-      const canGoNext = Boolean(next && unlocked(nextIndex));
-      clearNextButton.hidden = !canGoNext;
-      clearMessage.textContent = completed
-        ? "全ステージクリア！おめでとうございます。"
-        : canGoNext
-          ? `次のステージは「${next.label ?? next.id}」です。`
-          : "すべてのテストケースに合格しました。";
-      if (!clearDialog.open) clearDialog.showModal();
-    }, 350);
+      clearTimer = setTimeout(() => {
+        clearBurst.hidden = true;
+        const nextIndex = stageIndex + 1;
+        const next = stages[nextIndex];
+        const canGoNext = Boolean(next && unlocked(nextIndex));
+        clearNextButton.hidden = !canGoNext;
+        clearMessage.textContent = completed
+          ? "全ステージクリア！おめでとうございます。"
+          : canGoNext
+            ? `次のステージは「${next.label ?? next.id}」です。`
+            : "すべてのテストケースに合格しました。";
+        if (!clearDialog.open) clearDialog.showModal();
+      }, clearBurstDuration);
+    }, celebrationLeadIn);
   }
 
   function renderTile(label, kind, count) {
@@ -772,7 +776,7 @@
       };
       if (clearDialog.open) clearDialog.addEventListener("close", showUnlock, { once: true });
       else showUnlock();
-    }, 720);
+    }, celebrationLeadIn + clearBurstDuration + 100);
   }
 
   function paintLibrary() {
