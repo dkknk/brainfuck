@@ -3,6 +3,7 @@
 window.Tape8Core = (() => {
   const TAPE_PAGE_SIZE = 32;
   const CODE_LIMIT = 100_000;
+  const REPEAT_LIMIT = 255;
   const STEP_LIMIT = 2_000_000;
   const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
@@ -18,7 +19,7 @@ window.Tape8Core = (() => {
       let fragment;
       if (command) {
         const count = digits ? Number(digits.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, digit => SUPERSCRIPTS.indexOf(digit))) : 1;
-        if (count > CODE_LIMIT) throw new Error("コードが長すぎます");
+        if (count > REPEAT_LIMIT) throw new Error("反復回数は255以下にしてください");
         fragment = command.repeat(count);
       } else if ("[],.".includes(word)) {
         fragment = word;
