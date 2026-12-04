@@ -14,7 +14,6 @@
       "label": "Repeat",
       "target": 255,
       "commands": "+",
-      "skipAnimation": true,
       "rule": "セル0の値を255にする",
       "hint": "同じ命令は、後ろに回数を付けて短く書けます。「+6」と入力すると「+⁶」と表示され、「++++++」と同じように実行されます。",
       "tests": { "kind": "example", "start": [0], "goal": [255] }

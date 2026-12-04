@@ -80,6 +80,9 @@ h1, h2, p { margin: 0; }
 #open-sandbox { font-size: 12px; white-space: nowrap; }
 #open-sandbox[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #sandbox-setup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 14px;
   padding: 7px 11px;
   border: 1px solid var(--border);
@@ -88,14 +91,9 @@ h1, h2, p { margin: 0; }
   color: var(--muted);
   font-size: 13px;
 }
-#sandbox-setup summary { cursor: pointer; }
-.sandbox-fields { display: grid; gap: 6px; margin-top: 7px; }
-.sandbox-fields label {
-  display: grid;
-  grid-template-columns: 5em minmax(0, 1fr);
-  align-items: center;
-}
-.sandbox-fields input {
+#sandbox-setup label { flex: 0 0 auto; }
+#sandbox-setup input {
+  flex: 1;
   width: 100%;
   min-width: 0;
   padding: 5px 7px;
@@ -112,8 +110,21 @@ h1, h2, p { margin: 0; }
   color: var(--muted);
   font-size: 13px;
 }
+#sandbox-output-line {
+  margin-top: 0;
+  padding: 0 10px 8px;
+  align-items: center;
+}
+#sandbox-output-line > span { flex: 0 0 auto; white-space: nowrap; }
 #sandbox-output {
+  display: block;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--editor);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--text);
@@ -594,6 +605,8 @@ dialog input { accent-color: var(--accent); }
 @media (max-width: 520px) {
   .game { width: calc(100% - 26px); }
   .console-top, .console-bottom { padding-inline: 6px; }
+  #sandbox-output-line { padding-inline: 6px; }
+  .execution-controls { flex-wrap: wrap; }
   #commands { gap: 0; }
   #commands button { width: clamp(20px, 5.4vw, 29px); }
 }

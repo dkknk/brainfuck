@@ -31,6 +31,7 @@
   const history = byId("history");
   const runButton = byId("run");
   const caseRunButton = byId("run-case");
+  const pauseCaseButton = byId("pause-case");
   const resetCaseButton = byId("reset-case");
   const speed = byId("speed");
   const stepButton = byId("step");
@@ -90,15 +91,16 @@
   const key = "tape8.save.v1";
   const speedOptions = [
     { key: "normal", label: ">", multiplier: 1, delay: 144, budget: 1 },
-    { key: "speed-8", label: ">>", multiplier: 8, delay: 18, budget: 8 },
+    { key: "speed-3", label: ">>", multiplier: 3, delay: 48, budget: 3 },
     { key: "fast-64", label: ">>>", multiplier: 64, delay: 2.25, budget: 24_000 }
   ];
   const speedAliases = {
-    fast: "speed-8",
-    "very-fast": "speed-8",
-    "fast-4": "speed-8",
-    "fast-8": "speed-8",
-    "fast-16": "speed-8"
+    fast: "speed-3",
+    "very-fast": "speed-3",
+    "fast-4": "speed-3",
+    "fast-8": "speed-3",
+    "fast-16": "speed-3",
+    "speed-8": "speed-3"
   };
   let oldSave = null;
 
@@ -146,11 +148,13 @@
   let speedIndex = Math.max(0, speedOptions.findIndex(option => option.key === savedSpeed));
   let job = null;
   let playback = null;
+  let pausedCase = false;
   let storageFailed = false;
   let activeCharacter = -1;
   let soundContext;
   let clearTimer;
   let celebrationTimer;
+  let clearSoundTimer;
 
   function store() {
     try {
@@ -219,12 +223,15 @@
     status.dataset.kind = kind;
     clearTimeout(clearTimer);
     clearTimeout(celebrationTimer);
+    clearTimeout(clearSoundTimer);
+    clearSoundTimer = undefined;
     tapeBlock.classList.remove("solved");
     clearBurst.hidden = true;
   }
 
   function armSound() {
     if (save.sound === false) return;
+    syncBackgroundSound();
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
     try {
@@ -236,37 +243,66 @@
   }
 
   function playClearSound() {
+    clearTimeout(clearSoundTimer);
+    clearSoundTimer = undefined;
     if (save.sound === false) return;
-    seikaiSound.currentTime = 0;
-    seikaiSound.play().catch(error => console.warn("正解効果音を再生できませんでした:", error));
+    clearSoundTimer = setTimeout(() => {
+      clearSoundTimer = undefined;
+      if (save.sound === false) return;
+      seikaiSound.currentTime = 0;
+      seikaiSound.play().catch(error => console.warn("正解効果音を再生できませんでした:", error));
+    }, 100);
   }
 
-  function playNotes(notes) {
-    if (save.sound === false || soundContext?.state !== "running") return false;
-    const start = soundContext.currentTime;
-    for (const [frequency, offset, duration, volume, wave] of notes) {
-      const time = start + offset;
-      const tone = soundContext.createOscillator();
-      const envelope = soundContext.createGain();
-      tone.type = wave;
-      tone.frequency.value = frequency;
-      envelope.gain.setValueAtTime(.001, time);
-      envelope.gain.exponentialRampToValueAtTime(volume, time + .012);
-      envelope.gain.exponentialRampToValueAtTime(.001, time + duration);
-      tone.connect(envelope).connect(soundContext.destination);
-      tone.start(time);
-      tone.stop(time + duration);
-    }
-    return true;
-  }
-
-  const seikaiSound = new Audio("assets/sounds/seikai.mp3");
+  const seikaiSound = new Audio("assets/sounds/seikai.mp3?v=3");
+  const functionSound = new Audio("assets/sounds/function.mp3");
+  functionSound.volume = 0.2;
+  functionSound.preload = "auto";
+  functionSound.load();
+  const keyboardSound = new Audio("assets/sounds/keyboard.mp3");
+  keyboardSound.preload = "auto";
+  keyboardSound.load();
+  const stageTransitionSound = new Audio("assets/sounds/click.mp3");
+  stageTransitionSound.preload = "auto";
+  stageTransitionSound.load();
   const waitingSound = new Audio("assets/sounds/waiting.mp3");
   waitingSound.preload = "auto";
   waitingSound.loop = true;
   waitingSound.load();
+  const backgroundSound = new Audio("assets/sounds/background.wav");
+  backgroundSound.preload = "none";
+  backgroundSound.loop = true;
+  backgroundSound.volume = 0.5;
+  function syncBackgroundSound() {
+    if (save.sound !== false) {
+      if (backgroundSound.paused) {
+        backgroundSound.play().catch(error => console.warn("BGMを再生できませんでした:", error));
+      }
+    } else if (!backgroundSound.paused) {
+      backgroundSound.pause();
+    }
+  }
+
+  function playHoverSound() {
+    if (save.sound === false) return;
+    functionSound.currentTime = 0;
+    functionSound.play().catch(error => console.warn("関数効果音を再生できませんでした:", error));
+  }
+
+  function playKeyboardSound() {
+    if (save.sound === false) return;
+    keyboardSound.currentTime = 0;
+    keyboardSound.play().catch(error => console.warn("キーボード効果音を再生できませんでした:", error));
+  }
+
+  function playStageTransitionSound() {
+    if (save.sound === false) return;
+    stageTransitionSound.currentTime = 0;
+    stageTransitionSound.play().catch(error => console.warn("ステージ遷移音を再生できませんでした:", error));
+  }
+
   function syncWaitingSound() {
-    if (playback?.submission && save.sound !== false) {
+    if (playback?.waitingSound && save.sound !== false) {
       if (waitingSound.paused) {
         waitingSound.play().catch(error => console.warn("待機効果音を再生できませんでした:", error));
       }
@@ -279,6 +315,8 @@
   function celebrate(completed) {
     clearTimeout(celebrationTimer);
     clearTimeout(clearTimer);
+    clearTimeout(clearSoundTimer);
+    clearSoundTimer = undefined;
     celebrationTimer = setTimeout(() => {
       clearBurst.hidden = false;
       tapeBlock.classList.add("solved");
@@ -690,6 +728,9 @@
       button.className = "stage-choice";
       button.disabled = !unlocked(index);
       if (!inSandbox && index === stageIndex) button.setAttribute("aria-current", "step");
+      button.addEventListener("pointerenter", event => {
+        if (event.pointerType !== "touch") playHoverSound();
+      });
 
       const state = document.createElement("span");
       state.className = "stage-state";
@@ -735,7 +776,10 @@
 
   function changeStage(index) {
     if (index < 0 || index >= stages.length || !unlocked(index)) return;
-    if (inSandbox || index !== stageIndex) openStage(index);
+    if (inSandbox || index !== stageIndex) {
+      playStageTransitionSound();
+      openStage(index);
+    }
     stageTitle.focus({ preventScroll: true });
   }
 
@@ -869,12 +913,16 @@
       button.textContent = label;
       button.dataset.piece = name;
       button.addEventListener("pointerenter", event => {
-        if (event.pointerType !== "touch") showContract(name);
+        if (event.pointerType !== "touch") {
+          showContract(name);
+          playHoverSound();
+        }
       });
       button.addEventListener("focus", () => showContract(name));
       button.addEventListener("click", event => {
         pinnedContract = name;
         showContract(name);
+        playKeyboardSound();
         const touch = isTouchInput(event);
         if (touch) source.blur();
         const insertionAt = source.selectionStart;
@@ -1053,6 +1101,7 @@
     warning.textContent = "";
     setStatus();
     store();
+    updateExecutionButtons();
     if (storageFailed) setStatus("このブラウザでは保存できません", "error");
   }
 
@@ -1098,14 +1147,13 @@
     playback = next;
     syncWaitingSound();
     const locked = Boolean(next);
-    const idleLabel = inSandbox ? "実行" : "提出";
+    const casePlayback = Boolean(next?.caseOnly);
     editor.inert = locked;
     source.readOnly = locked;
     for (const button of byId("commands").querySelectorAll("button")) button.disabled = locked;
     for (const button of libraryShelf.querySelectorAll("button")) button.disabled = locked;
-    runButton.textContent = next ? "■" : "▶";
-    runButton.setAttribute("aria-label", next ? "停止" : idleLabel);
-    runButton.title = next ? "停止" : idleLabel + " (Ctrl / ⌘ + Enter)";
+    pauseCaseButton.hidden = !casePlayback;
+    pauseCaseButton.disabled = !casePlayback;
     updateExecutionButtons();
     replayButton.disabled = Boolean(next);
     if (inSandbox) for (const cell of tape.children) cell.disabled = Boolean(next);
@@ -1113,13 +1161,29 @@
 
   function updateExecutionButtons() {
     const locked = Boolean(playback);
+    const casePlayback = Boolean(playback?.caseOnly);
     const finished = Boolean(job?.judged);
+    const idleLabel = inSandbox
+      ? (pausedCase && !finished ? "再開" : "実行")
+      : "提出";
+    const stopping = locked && !casePlayback;
+    runButton.disabled = casePlayback || (inSandbox && finished);
+    runButton.textContent = stopping ? "□" : "▶";
+    runButton.setAttribute("aria-label", stopping ? "停止" : idleLabel);
+    runButton.title = stopping ? "停止"
+      : pausedCase && inSandbox && !finished ? "一時停止したケースを続きから実行"
+      : idleLabel + " (Ctrl / ⌘ + Enter)";
     stepButton.disabled = locked || finished;
     caseRunButton.disabled = locked || finished;
+    caseRunButton.setAttribute("aria-label", pausedCase && !finished ? "ケースを再開" : "ケースだけ実行");
+    caseRunButton.title = pausedCase && !finished
+      ? "一時停止したケースを続きから実行"
+      : "現在のケースだけ実行";
     resetCaseButton.disabled = locked || !job;
   }
 
   function stop() {
+    pausedCase = false;
     setPlayback(null);
     job = null;
     updateExecutionButtons();
@@ -1156,6 +1220,7 @@
 
   function begin(submission = false) {
     resetCaseVerdicts();
+    pausedCase = false;
     job = null;
     updateExecutionButtons();
     failedCase = null;
@@ -1232,6 +1297,7 @@
 
   function showLocalCaseResult(current) {
     const { stage, example, machine, replay } = current;
+    pausedCase = false;
     current.judged = true;
     updateExecutionButtons();
     if (!stage) {
@@ -1246,6 +1312,7 @@
 
   function resetCurrentCase() {
     if (!job || playback) return;
+    pausedCase = false;
     if (inSandbox) job.example = sandboxExample();
     job.machine = createMachine(job.program, job.example, save.warnings, Boolean(job.stage?.grant));
     job.judged = false;
@@ -1292,7 +1359,7 @@
 
   async function judge(current) {
     const { stage, example: firstExample, program, machine: preview, replay, text } = current;
-    const turn = { submission: Boolean(stage) };
+    const turn = { waitingSound: Boolean(stage), caseOnly: false };
     setPlayback(turn);
     let firstWarning = "";
     const used = new Set();
@@ -1354,12 +1421,14 @@
 
   async function run() {
     if (playback) {
+      if (playback.caseOnly) return;
       setPlayback(null);
       activeCharacter = -1;
       paintEditor();
       setStatus("停止");
       return;
     }
+    if (inSandbox) return runCurrentCase();
     armSound();
     const current = begin(true);
     if (!current) return;
@@ -1371,14 +1440,21 @@
     armSound();
     const current = job || begin();
     if (!current || current.judged) return;
-    const turn = { submission: false };
+    pausedCase = false;
+    const turn = { waitingSound: inSandbox, caseOnly: true };
     setPlayback(turn);
     if (current.stage) showCaseVerdict("実行中");
-    const animate = !save.instant && !current.stage?.skipAnimation;
-    if (!await executeVisibly(current, turn, animate)) return;
+    if (!await executeVisibly(current, turn, true)) return;
     setPlayback(null);
     warning.textContent = current.machine.warning;
     showLocalCaseResult(current);
+  }
+
+  function pauseCurrentCase() {
+    if (!playback?.caseOnly || !job || machineDone(job.machine)) return;
+    pausedCase = true;
+    setPlayback(null);
+    setStatus("一時停止中 · ケースだけ実行で続きから再開");
   }
 
   function step() {
@@ -1411,6 +1487,7 @@
     button.addEventListener("click", event => {
       const touch = isTouchInput(event);
       if (touch) source.blur();
+      playKeyboardSound();
       insert(op, !touch);
     });
     byId("commands").append(button);
@@ -1435,6 +1512,7 @@
   soundToggle.checked = save.sound !== false;
   soundToggle.addEventListener("change", () => {
     save.sound = soundToggle.checked;
+    syncBackgroundSound();
     syncWaitingSound();
     store();
   });
@@ -1505,8 +1583,12 @@
   });
   previousStage.addEventListener("click", () => changeStage(stageIndex - 1));
   nextStage.addEventListener("click", () => changeStage(stageIndex + 1));
-  showStages.addEventListener("click", () => showStageList(true));
+  showStages.addEventListener("click", () => {
+    playStageTransitionSound();
+    showStageList(true);
+  });
   sandboxButton.addEventListener("click", () => {
+    playStageTransitionSound();
     openStage(inSandbox ? stageIndex : null);
     stageTitle.focus({ preventScroll: true });
   });
@@ -1708,6 +1790,7 @@
   replayButton.addEventListener("click", toggleCaseReplay);
   runButton.addEventListener("click", run);
   caseRunButton.addEventListener("click", runCurrentCase);
+  pauseCaseButton.addEventListener("click", pauseCurrentCase);
   resetCaseButton.addEventListener("click", resetCurrentCase);
   stepButton.addEventListener("click", step);
   source.addEventListener("keydown", event => {

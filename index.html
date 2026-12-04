@@ -6,11 +6,11 @@
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <title>TAPE/8</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
   <link rel="stylesheet" href="css/japanese.css">
   <script defer src="js/core.js"></script>
   <script defer src="js/stages.js"></script>
-  <script defer src="js/app.js"></script>
+  <script defer src="js/app.js?v=6"></script>
 </head>
 <body>
   <main class="game">
@@ -74,12 +74,10 @@
         </div>
       </section>
 
-      <details id="sandbox-setup" hidden>
-        <summary>入力</summary>
-        <div class="sandbox-fields">
-          <label><code>,</code> が読む値<input id="sandbox-input" aria-label="カンマ命令で読む値を順に入力" placeholder="例 65 66" spellcheck="false"></label>
-        </div>
-      </details>
+      <div id="sandbox-setup" hidden>
+        <label for="sandbox-input">入力</label>
+        <input id="sandbox-input" placeholder="例 65 66" spellcheck="false">
+      </div>
       <section class="console" aria-label="コード">
         <div class="console-top">
           <div id="commands" aria-label="命令を挿入"></div>
@@ -100,9 +98,10 @@
         <div id="editor-resize" role="slider" tabindex="0" aria-label="エディタの高さ"
              aria-orientation="vertical" aria-valuemin="104" aria-valuemax="1200" aria-valuenow="200"></div>
         <div class="console-bottom">
-          <div class="controls">
+          <div class="controls execution-controls">
             <button type="button" class="run icon" id="run" aria-label="提出" title="提出 (Ctrl / ⌘ + Enter)">▶</button>
             <button type="button" class="icon" id="run-case" aria-label="ケースだけ実行" title="現在のケースだけ実行">▶</button>
+            <button type="button" class="icon" id="pause-case" aria-label="一時停止" title="実行を一時停止" hidden>||</button>
             <button type="button" id="step" class="icon" aria-label="1命令進める" title="ステップ実行">▸│</button>
             <button type="button" class="icon" id="reset-case" aria-label="ケースをリセット" title="現在のケースをリセット">↺</button>
             <button type="button" id="speed" aria-label="実行速度 >、1倍" title="実行速度を切り替え">&gt;</button>
@@ -113,6 +112,7 @@
             <button type="button" id="history" title="最後に正解したコードをロード" hidden>↶ 解法</button>
           </div>
         </div>
+        <p id="sandbox-output-line" hidden><span>出力</span><output id="sandbox-output" aria-live="off"></output></p>
         <div id="library-area" hidden>
           <div id="library" aria-label="ライブラリ"></div>
           <section id="contract" aria-labelledby="contract-name" aria-live="polite" tabindex="0">
@@ -125,7 +125,6 @@
         </div>
       </section>
       <p id="io-example" hidden></p>
-      <p id="sandbox-output-line" hidden><span>出力</span><output id="sandbox-output" aria-live="off"></output></p>
       <p id="status" role="status"></p>
       <p id="warning" role="status"></p>
     </div>
@@ -154,7 +153,7 @@
     </header>
     <label><input type="checkbox" id="warn-toggle"> ゼロ保証の警告</label>
     <label><input type="checkbox" id="instant-toggle"> 命令をまとめて実行</label>
-    <label><input type="checkbox" id="sound-toggle"> 効果音</label>
+    <label><input type="checkbox" id="sound-toggle"> 効果音・BGM</label>
     <section class="debug-settings" aria-label="進捗">
       <button type="button" id="reset-progress">ゲームの進捗をリセット</button>
     </section>
