@@ -5,7 +5,7 @@ window.Tape8Core = (() => {
   const CODE_LIMIT = 256 * 1024;
   const EXPORT_LIMIT = 2 * 1024 * 1024;
   const REPEAT_LIMIT = 255;
-  const STEP_LIMIT = 256 * 1024;
+  const STEP_LIMIT = 2_000_000;
   const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
   function compile(source, library = {}, requireBalanced = true) {
