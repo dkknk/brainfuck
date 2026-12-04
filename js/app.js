@@ -2,7 +2,7 @@
 
 (async () => {
   const { TAPE_PAGE_SIZE, compile, createMachine, advance, matches, readCell, writeCell, exportBrainfuck } = window.Tape8Core;
-  const { stages, builtins } = await window.Tape8Stages;
+  const { stages, builtins, functionCategories } = await window.Tape8Stages;
   const byId = id => document.getElementById(id);
   const source = byId("source");
   const copyButton = byId("copy-bf");
@@ -26,6 +26,7 @@
   let renderedActive = -1;
   let activeTile;
   let mouseAnchor;
+  let pinnedCallRange = null;
   const mirror = byId("mirror");
   const history = byId("history");
   const runButton = byId("run");
@@ -76,6 +77,7 @@
   const contractContent = byId("contract-content");
   let shownContract = null;
   let pinnedContract = null;
+  let selectedLibraryCategory = null;
   const clearDialog = byId("clear-dialog");
   const clearMessage = byId("clear-message");
   const clearNextButton = byId("clear-next");
@@ -133,6 +135,7 @@
   let resumeCopy = Boolean(save.normal.erase?.solutions?.length
     && (save.stage === "copy" || save.normal.copy?.draft || save.normal.copy?.solutions?.length));
   const allCleared = () => stages.every(clearedForProgress);
+  if (save.completionShown && !allCleared()) save.completionShown = false;
   let stageIndex = stages.findIndex(stage => stage.id === save.stage);
   if (stageIndex < 0 || !unlocked(stageIndex)) {
     const firstUnsolved = stages.findIndex(stage => !clearedForProgress(stage));
@@ -167,7 +170,9 @@
 
   function unlocked(index) {
     if (resumeCopy && stages[index].id === "copy") return true;
-    return index === 0 || clearedForProgress(stages[index - 1]);
+    return index === 0
+      || Boolean(save.normal[stages[index].id]?.solutions?.length)
+      || clearedForProgress(stages[index - 1]);
   }
 
   function clearedForProgress(stage) {
@@ -305,6 +310,9 @@
     }
     tile.className = "editor-tile" + (Object.hasOwn(builtins, kind) ? " function-name" : "");
     tile.dataset.piece = kind;
+    if (Object.hasOwn(builtins, kind)) {
+      tile.style.setProperty("--piece", functionCategories[builtins[kind].category].color);
+    }
     tile.textContent = label;
     if (count) {
       const badge = document.createElement("span");
@@ -588,9 +596,10 @@
   }
 
   function makeLibraryEntry(stage, program, cells) {
+    const frame = stage.frame ?? 1;
     const footprint = putInRanges(cells);
-    const work = footprint.filter(([, end]) => end >= stage.frame)
-      .map(([start, end]) => [Math.max(stage.frame, start), end]);
+    const work = footprint.filter(([, end]) => end >= frame)
+      .map(([start, end]) => [Math.max(frame, start), end]);
     return { code: program.code, calls: [...program.calls], bindings: [...program.bindings], footprint, work };
   }
 
@@ -643,10 +652,18 @@
   function updateFootprintAtCaret() {
     const caret = source.selectionStart;
     const row = editorRows.find(row => caret >= row.start && caret <= row.end);
-    const segment = document.activeElement === source && source.selectionEnd === caret
-      ? row?.segments.find(segment => segment.call && segment.end === caret) : null;
+    const pinnedSegment = pinnedCallRange
+      && source.selectionStart === pinnedCallRange.caret
+      && source.selectionEnd === pinnedCallRange.caret
+      ? editorRows.flatMap(row => row.segments).find(segment =>
+        segment.call && segment.start === pinnedCallRange.start && segment.end === pinnedCallRange.end)
+      : null;
+    const segment = pinnedSegment ?? (document.activeElement === source && source.selectionEnd === caret
+      ? row?.segments.find(segment => segment.call && segment.end === caret) : null);
     const entry = segment && library()[segment.call];
-    const key = entry ? stageIndex + ":" + inSandbox + ":" + caret + ":" + source.value : "";
+    const key = entry
+      ? stageIndex + ":" + inSandbox + ":" + segment.start + ":" + segment.end + ":" + caret + ":" + source.value
+      : "";
     if (footprintKey === key) return;
     footprintKey = key;
     footprintAtCaret = entry ? positionsForCall(segment, entry) : [];
@@ -749,6 +766,7 @@
       shownContract = name;
       contractTitle.textContent = name.toLowerCase();
       contractTitle.dataset.piece = name;
+      contractTitle.style.setProperty("--piece", functionCategories[builtins[name].category].color);
       paintContract(byId("contract-details"), name);
       contractContent.hidden = false;
       contractPanel.scrollTop = 0;
@@ -763,12 +781,16 @@
     shownContract = null;
     contractTitle.textContent = "関数の仕様";
     delete contractTitle.dataset.piece;
+    contractTitle.style.removeProperty("--piece");
     contractContent.hidden = true;
   }
 
   function announceUnlock(name) {
+    const color = functionCategories[builtins[name].category].color;
+    unlockDialog.style.setProperty("--piece", color);
     unlockDialog.dataset.piece = name;
     byId("unlock-name").textContent = name.toLowerCase();
+    byId("unlock-name").style.setProperty("--piece", color);
     paintContract(byId("unlock-details"), name);
     setTimeout(() => {
       const showUnlock = () => {
@@ -781,10 +803,66 @@
 
   function paintLibrary() {
     const names = Object.keys(save.entries);
-    libraryArea.hidden = !names.length || (!inSandbox && Boolean(stages[stageIndex].commands));
+    const categories = Object.entries(functionCategories).map(([id, category]) => ({
+      id,
+      category,
+      members: Object.keys(builtins).filter(name =>
+        names.includes(name) && builtins[name].category === id
+      )
+    })).filter(({ members }) => members.length);
+    libraryArea.hidden = !categories.length || (!inSandbox && Boolean(stages[stageIndex].commands));
     libraryShelf.replaceChildren();
     if (libraryArea.hidden) return;
-    for (const name of Object.keys(builtins).filter(name => names.includes(name))) {
+    if (!categories.some(({ id }) => id === selectedLibraryCategory)) {
+      selectedLibraryCategory = categories[0].id;
+    }
+    const active = categories.find(({ id }) => id === selectedLibraryCategory);
+    const tabs = document.createElement("div");
+    tabs.className = "library-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "関数ジャンル");
+
+    const activateCategory = id => {
+      selectedLibraryCategory = id;
+      pinnedContract = null;
+      restoreContract();
+      paintLibrary();
+      libraryShelf.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+    };
+
+    categories.forEach(({ id, category }, index) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.id = `library-tab-${id}`;
+      tab.dataset.category = id;
+      tab.style.setProperty("--category-color", category.color);
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(id === active.id));
+      tab.setAttribute("aria-controls", "library-category-panel");
+      tab.tabIndex = id === active.id ? 0 : -1;
+      tab.textContent = category.label;
+      tab.addEventListener("click", () => activateCategory(id));
+      tab.addEventListener("keydown", event => {
+        let nextIndex;
+        if (event.key === "ArrowRight") nextIndex = (index + 1) % categories.length;
+        else if (event.key === "ArrowLeft") nextIndex = (index + categories.length - 1) % categories.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = categories.length - 1;
+        else return;
+        event.preventDefault();
+        activateCategory(categories[nextIndex].id);
+      });
+      tabs.append(tab);
+    });
+
+    const panel = document.createElement("div");
+    panel.id = "library-category-panel";
+    panel.className = "library-category-panel";
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", `library-tab-${active.id}`);
+    panel.style.setProperty("--category-color", active.category.color);
+
+    for (const name of active.members) {
       const button = document.createElement("button");
       button.type = "button";
       const label = name.toLowerCase();
@@ -799,10 +877,19 @@
         showContract(name);
         const touch = isTouchInput(event);
         if (touch) source.blur();
+        const insertionAt = source.selectionStart;
         insert(" " + label + " ", !touch);
+        pinnedCallRange = {
+          start: insertionAt + 1,
+          end: insertionAt + 1 + label.length,
+          caret: source.selectionStart
+        };
+        updateFootprintAtCaret();
       });
-      libraryShelf.append(button);
+      panel.append(button);
     }
+
+    libraryShelf.append(tabs, panel);
   }
 
   function toByte(text) {
@@ -932,6 +1019,7 @@
     inSandbox = index === null;
     if (!inSandbox) stageIndex = index;
     pinnedContract = null;
+    pinnedCallRange = null;
     restoreContract();
     const stage = stages[stageIndex];
     save.stage = stage.id;
@@ -969,6 +1057,7 @@
   }
 
   function edited(keepPage = false) {
+    pinnedCallRange = null;
     stop();
     resetCaseVerdicts();
     (inSandbox ? sandbox : record()).draft = source.value;
@@ -1054,6 +1143,7 @@
     const completed = !save.completionShown && allCleared() && (!wasComplete || stage.id === "chief");
     if (completed) save.completionShown = true;
     store();
+    if (unlockedFunction) selectedLibraryCategory = builtins[unlockedFunction].category;
     paintLibrary();
     paintNavigation();
     failedCase = null;
@@ -1386,13 +1476,16 @@
     for (const stage of stages) {
       const entry = record(stage.id);
       entry.solutions = entry.solutions.length ? entry.solutions : ["+"];
-      entry.bestLength = Math.min(entry.bestLength ?? stage.target, stage.target);
+      if (Number.isFinite(stage.target)) {
+        entry.bestLength = Math.min(entry.bestLength ?? stage.target, stage.target);
+      }
       if (stage.grant) {
         const definition = builtins[stage.grant];
+        const frame = stage.frame ?? 1;
         save.entries[stage.grant] ??= {
           code: definition.code,
           calls: [],
-          footprint: [[0, stage.frame - 1]],
+          footprint: [[0, frame - 1]],
           work: []
         };
       }
@@ -1546,7 +1639,12 @@
   source.addEventListener("select", () => paintEditorSelection());
   source.addEventListener("keyup", () => paintEditorSelection(true));
   document.addEventListener("selectionchange", () => {
-    if (document.activeElement === source) paintEditorSelection();
+    if (document.activeElement !== source) return;
+    if (pinnedCallRange
+      && (source.selectionStart !== pinnedCallRange.caret || source.selectionEnd !== pinnedCallRange.caret)) {
+      pinnedCallRange = null;
+    }
+    paintEditorSelection();
   });
   source.addEventListener("pointerdown", event => {
     if (event.button !== 0 || event.pointerType === "touch") return;

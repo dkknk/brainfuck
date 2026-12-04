@@ -227,7 +227,8 @@ button.cell:focus-visible { outline-offset: -2px; }
 .console { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
 .console-top, .console-bottom { padding: 8px 10px; gap: 8px; }
 .console-top { flex-wrap: wrap; }
-#commands, #library { display: flex; flex-wrap: wrap; gap: 4px; }
+#commands { display: flex; flex-wrap: wrap; gap: 4px; }
+#library { display: grid; min-width: 0; gap: 7px; }
 #commands button {
   padding: 0;
   width: 32px;
@@ -257,13 +258,7 @@ button.cell:focus-visible { outline-offset: -2px; }
 [data-piece="bracket"] { --piece: #b8aade; }
 [data-piece="read"]  { --piece: #69ac98; }
 [data-piece="write"] { --piece: #cd81ab; }
-[data-piece="ZERO"]  { --piece: #a2aeb6; }
-[data-piece="MOVE"]  { --piece: #50aab7; }
-[data-piece="COPY"]  { --piece: #8d98de; }
-[data-piece="ADD"]   { --piece: #dda65a; }
-[data-piece="MUL"]   { --piece: #dc8560; }
-
-#commands button[data-piece], #library button[data-piece] { color: var(--piece); }
+#commands button[data-piece] { color: var(--piece); }
 .editor {
   --editor-zoom: 1;
   --tile: calc(36px * var(--editor-zoom));
@@ -398,6 +393,33 @@ button.cell:focus-visible { outline-offset: -2px; }
 }
 #library { padding: 0 10px; }
 #library button { font: 12px var(--mono); color: var(--accent); min-height: 31px; }
+.library-tabs {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.library-tabs button {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-color: transparent;
+  border-radius: 5px 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.library-tabs button[aria-selected="true"] {
+  border-color: var(--category-color);
+  background: var(--panel);
+  color: var(--category-color);
+}
+.library-category-panel { display: flex; min-height: 31px; flex-wrap: wrap; gap: 4px; }
+#library button[data-piece] {
+  color: var(--category-color);
+  border-color: var(--category-color);
+}
 .run { background: var(--accent); color: var(--editor); border-color: var(--accent); }
 .run:hover:not(:disabled) { background: #e6ffc4; }
 #speed, #history, #copy-bf { color: var(--muted); font-size: 13px; }

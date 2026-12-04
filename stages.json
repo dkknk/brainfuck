@@ -11,7 +11,7 @@
     },
     {
       "id": "intro-repeat",
-      "label": "反復",
+      "label": "Repeat",
       "target": 255,
       "commands": "+",
       "skipAnimation": true,
@@ -27,6 +27,125 @@
       "rule": "セル0の値を255にする",
       "hint": "「-」を実行すると、現在のセルの値が1減ります。セルの値は256で一周するので、0から1を引くと255になります。",
       "tests": { "kind": "example", "start": [0], "goal": [255] }
+    },
+    {
+      "id": "increment",
+      "label": "Increment",
+      "target": 1,
+      "frame": 1,
+      "commands": "+",
+      "rule": "セル0の値を1増やす",
+      "grant": "INC",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [1] },
+          { "start": [1], "goal": [2] },
+          { "start": [255], "goal": [0] }
+        ]
+      }
+    },
+    {
+      "id": "decrement",
+      "label": "Decrement",
+      "target": 1,
+      "frame": 1,
+      "commands": "-",
+      "rule": "セル0の値を1減らす",
+      "grant": "DEC",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [255] },
+          { "start": [1], "goal": [0] },
+          { "start": [255], "goal": [254] }
+        ]
+      }
+    },
+    {
+      "id": "add-two",
+      "label": "Add Two",
+      "target": 2,
+      "frame": 1,
+      "commands": "+",
+      "rule": "セル0の値を2増やす",
+      "grant": "ADD2",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [2] },
+          { "start": [3], "goal": [5] },
+          { "start": [254], "goal": [0] }
+        ]
+      }
+    },
+    {
+      "id": "add-three",
+      "label": "Add Three",
+      "target": 3,
+      "frame": 1,
+      "commands": "+",
+      "rule": "セル0の値を3増やす",
+      "grant": "ADD3",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [3] },
+          { "start": [12], "goal": [15] },
+          { "start": [253], "goal": [0] }
+        ]
+      }
+    },
+    {
+      "id": "add-five",
+      "label": "Add Five",
+      "target": 5,
+      "frame": 1,
+      "commands": "+",
+      "rule": "セル0の値を5増やす",
+      "grant": "ADD5",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [5] },
+          { "start": [10], "goal": [15] },
+          { "start": [253], "goal": [2] }
+        ]
+      }
+    },
+    {
+      "id": "subtract-two",
+      "label": "Subtract Two",
+      "target": 2,
+      "frame": 1,
+      "commands": "-",
+      "rule": "セル0の値を2減らす",
+      "grant": "SUB2",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [254] },
+          { "start": [5], "goal": [3] },
+          { "start": [1], "goal": [255] }
+        ]
+      }
+    },
+    {
+      "id": "subtract-three",
+      "label": "Subtract Three",
+      "target": 3,
+      "frame": 1,
+      "commands": "-",
+      "rule": "セル0の値を3減らす",
+      "grant": "SUB3",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [253] },
+          { "start": [9], "goal": [6] },
+          { "start": [2], "goal": [255] }
+        ]
+      }
     },
     {
       "id": "intro-io",
@@ -47,6 +166,40 @@
       "tests": { "kind": "unary", "operation": "zero" }
     },
     {
+      "id": "set-one",
+      "label": "Set to One",
+      "target": 3,
+      "frame": 1,
+      "commands": "+-[]",
+      "rule": "セル0を1にする",
+      "grant": "SET1",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [1] },
+          { "start": [7], "goal": [1] },
+          { "start": [255], "goal": [1] }
+        ]
+      }
+    },
+    {
+      "id": "set-two",
+      "label": "Set to Two",
+      "target": 4,
+      "frame": 1,
+      "commands": "+-[]",
+      "rule": "セル0を2にする",
+      "grant": "SET2",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0], "goal": [2] },
+          { "start": [7], "goal": [2] },
+          { "start": [255], "goal": [2] }
+        ]
+      }
+    },
+    {
       "id": "move",
       "target": 6,
       "frame": 2,
@@ -54,6 +207,66 @@
       "grant": "MOVE",
       "hint": "「>」はポインタを右へ、「<」は左へ1セル動かします。セル0の値をセル1に移したら、ポインタをセル0に戻します。",
       "tests": { "kind": "unary", "operation": "move" }
+    },
+    {
+      "id": "right-plus",
+      "label": "Increment Right",
+      "target": 3,
+      "commands": "+<>",
+      "rule": "セル1の値を1増やす",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0, 0], "goal": [0, 1] },
+          { "start": [5, 0], "goal": [5, 1] },
+          { "start": [0, 255], "goal": [0, 0] }
+        ]
+      }
+    },
+    {
+      "id": "right-minus",
+      "label": "Decrement Right",
+      "target": 3,
+      "commands": "-<>",
+      "rule": "セル1の値を1減らす",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0, 0], "goal": [0, 255] },
+          { "start": [5, 1], "goal": [5, 0] },
+          { "start": [0, 255], "goal": [0, 254] }
+        ]
+      }
+    },
+    {
+      "id": "right-two",
+      "label": "Add Two Right",
+      "target": 4,
+      "commands": "+<>",
+      "rule": "セル1の値を2増やす",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0, 0], "goal": [0, 2] },
+          { "start": [5, 8], "goal": [5, 10] },
+          { "start": [0, 255], "goal": [0, 1] }
+        ]
+      }
+    },
+    {
+      "id": "clear-right",
+      "label": "Clear Right",
+      "target": 5,
+      "commands": "+<>-[]",
+      "rule": "セル1の値を0にする",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0, 0], "goal": [0, 0] },
+          { "start": [5, 7], "goal": [5, 0] },
+          { "start": [255, 1], "goal": [255, 0] }
+        ]
+      }
     },
     {
       "id": "copy",
@@ -82,9 +295,161 @@
     {
       "id": "div2",
       "target": 166,
+      "frame": 4,
       "rule": "セル 0 の値を 2 で割り、セル 0 に余り、セル 1 に商を残す",
       "grant": "DIV2",
       "tests": { "kind": "unary", "operation": "div2" }
+    },
+    {
+      "id": "shift-stream",
+      "label": "Shift Stream",
+      "target": 6,
+      "frame": 1,
+      "rule": "0で終わる入力列の各値を1増やして出力する",
+      "grant": "SHIFT_STREAM",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [65, 66, 0], "output": [66, 67] },
+          { "input": [255, 0], "output": [0] },
+          { "input": [0], "output": [] }
+        ]
+      }
+    },
+    {
+      "id": "duplicate-stream",
+      "label": "Duplicate Stream",
+      "target": 6,
+      "frame": 1,
+      "rule": "0で終わる入力列の各値を2回ずつ出力する",
+      "grant": "DUP_STREAM",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [65, 66, 0], "output": [65, 65, 66, 66] },
+          { "input": [1, 0], "output": [1, 1] },
+          { "input": [0], "output": [] }
+        ]
+      }
+    },
+    {
+      "id": "count-stream",
+      "label": "Count Stream",
+      "target": 10,
+      "frame": 2,
+      "rule": "0で終わる入力列の値の個数を出力する",
+      "grant": "COUNT_STREAM",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [65, 66, 0], "output": [2] },
+          { "input": [1, 2, 3, 4, 0], "output": [4] },
+          { "input": [0], "output": [0] }
+        ]
+      }
+    },
+    {
+      "id": "sum-stream",
+      "label": "Sum Stream",
+      "target": 13,
+      "frame": 2,
+      "rule": "0で終わる入力列の合計を出力する",
+      "grant": "SUM_STREAM",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [3, 4, 0], "output": [7] },
+          { "input": [255, 2, 0], "output": [1] },
+          { "input": [0], "output": [0] }
+        ]
+      }
+    },
+    {
+      "id": "filter-odd",
+      "label": "Filter Odd",
+      "target": 20,
+      "rule": "0で終わる入力列から奇数だけを出力する",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [1, 2, 3, 4, 5, 0], "output": [1, 3, 5] },
+          { "input": [2, 4, 6, 0], "output": [] },
+          { "input": [255, 0], "output": [255] }
+        ]
+      }
+    },
+    {
+      "id": "pair-sums",
+      "label": "Pair Sums",
+      "target": 20,
+      "rule": "0で終わる入力列を2つずつ組にして、それぞれの和を出力する",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [2, 3, 4, 5, 0], "output": [5, 9] },
+          { "input": [255, 2, 0], "output": [1] },
+          { "input": [0], "output": [] }
+        ]
+      }
+    },
+    {
+      "id": "replace-one",
+      "label": "Replace One",
+      "target": 54,
+      "frame": 3,
+      "rule": "0で終わる入力列の1をすべて2に書き換える",
+      "grant": "REPLACE_ONE",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [1, 2, 1, 0], "output": [2, 2, 2] },
+          { "input": [255, 2, 0], "output": [255, 2] },
+          { "input": [0], "output": [] }
+        ]
+      }
+    },
+    {
+      "id": "collapse-runs",
+      "label": "Collapse Runs",
+      "target": 20,
+      "rule": "隣り合う同じ値を1つにまとめて出力する",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [1, 1, 2, 2, 2, 1, 0], "output": [1, 2, 1] },
+          { "input": [4, 4, 0], "output": [4] },
+          { "input": [3, 5, 3, 0], "output": [3, 5, 3] }
+        ]
+      }
+    },
+    {
+      "id": "ordered-rewrite",
+      "label": "Ordered Rewrite",
+      "target": 50,
+      "rule": "規則の優先順で最初に適用できるものを選び、その規則の左端の組を書き換える。11を2にする規則を22を3にする規則より優先し、書き換え後は先頭からやり直す。適用できる規則がなくなったら出力する",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [1, 1, 1, 1, 0], "output": [3] },
+          { "input": [1, 1, 1, 0], "output": [2, 1] },
+          { "input": [2, 2, 1, 1, 0], "output": [3, 2] }
+        ]
+      }
+    },
+    {
+      "id": "fold-product",
+      "label": "Fold Product",
+      "target": 50,
+      "rule": "0で終わる入力列の積を出力する（空列の積は1）",
+      "tests": {
+        "kind": "io-examples",
+        "cases": [
+          { "input": [2, 3, 4, 0], "output": [24] },
+          { "input": [5, 8, 0], "output": [40] },
+          { "input": [255, 2, 0], "output": [254] },
+          { "input": [0], "output": [1] }
+        ]
+      }
     },
     {
       "id": "chief",
@@ -93,26 +458,103 @@
       "tests": { "kind": "triples" }
     }
   ],
+  "functionCategories": {
+    "basic": { "label": "基礎", "color": "#a8bd87" },
+    "cells": { "label": "セル操作", "color": "#5fb9b4" },
+    "arithmetic": { "label": "加減算", "color": "#e0ad5b" },
+    "multiplication": { "label": "乗算", "color": "#db8863" },
+    "division": { "label": "除算", "color": "#a890d5" },
+    "constants": { "label": "定数", "color": "#cf82aa" },
+    "streams": { "label": "ストリーム", "color": "#71bba2" },
+    "rewrites": { "label": "書き換え", "color": "#c77fa8" }
+  },
   "builtins": {
     "ZERO": {
+      "category": "basic",
       "code": "[-]",
       "zero": [],
       "effect": "現在のセルを 0 にする。",
       "sideEffect": "なし"
     },
+    "INC": {
+      "category": "basic",
+      "code": "+",
+      "zero": [],
+      "effect": "現在のセルの値を 1 増やす。",
+      "sideEffect": "なし"
+    },
+    "DEC": {
+      "category": "basic",
+      "code": "-",
+      "zero": [],
+      "effect": "現在のセルの値を 1 減らす。",
+      "sideEffect": "なし"
+    },
+    "SET1": {
+      "category": "constants",
+      "code": "[-]+",
+      "zero": [],
+      "effect": "現在のセルを 1 にする。",
+      "sideEffect": "なし"
+    },
+    "SET2": {
+      "category": "constants",
+      "code": "[-]++",
+      "zero": [],
+      "effect": "現在のセルを 2 にする。",
+      "sideEffect": "なし"
+    },
+    "ADD2": {
+      "category": "arithmetic",
+      "code": "++",
+      "zero": [],
+      "effect": "現在のセルの値を 2 増やす。",
+      "sideEffect": "なし"
+    },
+    "ADD3": {
+      "category": "arithmetic",
+      "code": "+++",
+      "zero": [],
+      "effect": "現在のセルの値を 3 増やす。",
+      "sideEffect": "なし"
+    },
+    "ADD5": {
+      "category": "arithmetic",
+      "code": "+++++",
+      "zero": [],
+      "effect": "現在のセルの値を 5 増やす。",
+      "sideEffect": "なし"
+    },
+    "SUB2": {
+      "category": "arithmetic",
+      "code": "--",
+      "zero": [],
+      "effect": "現在のセルの値を 2 減らす。",
+      "sideEffect": "なし"
+    },
+    "SUB3": {
+      "category": "arithmetic",
+      "code": "---",
+      "zero": [],
+      "effect": "現在のセルの値を 3 減らす。",
+      "sideEffect": "なし"
+    },
     "MOVE": {
+      "category": "cells",
       "code": "[->+<]",
       "zero": [1],
       "effect": "現在のセルの値を 0 にし、右隣へ移す。",
       "sideEffect": "なし"
     },
     "COPY": {
+      "category": "cells",
       "code": "[->+>+<<]>>[-<<+>>]<<",
       "zero": [1, 2],
       "effect": "現在のセルの値を右隣に複製する。",
       "sideEffect": "右に 2 つ先のセルを作業用に使い、最後に 0 に戻す。"
     },
     "ADD": {
+      "category": "arithmetic",
       "code": ">[-<+>]<",
       "zero": [],
       "effect": "右隣の値を現在のセルに足す。",
@@ -120,6 +562,7 @@
       "note": "和は 256 で割った余り。"
     },
     "MUL": {
+      "category": "multiplication",
       "code": "[->[- >+>+<<]>>[-<<+>>]<<<]>[-]>[-<<+>>]<<",
       "zero": [2, 3],
       "effect": "現在のセルに右隣との積を残す。",
@@ -127,10 +570,46 @@
       "note": "積は 256 で割った余り。"
     },
     "DIV2": {
+      "category": "division",
       "code": "[->+>+128<<]>>[[-]<<+>->]<[-->+<]>[-<+>]<<",
       "zero": [1, 2, 3],
       "effect": "現在のセルの値を 2 で割り、現在のセルに余り、右隣に商を残す。",
       "sideEffect": "右に 2 つ先と 3 つ先のセルを作業用に使い、最後に 0 に戻す。"
+    },
+    "SHIFT_STREAM": {
+      "category": "streams",
+      "code": ",[+.,]",
+      "zero": [],
+      "effect": "0で終わる入力列の各値を1増やして出力する。",
+      "sideEffect": "なし"
+    },
+    "DUP_STREAM": {
+      "category": "streams",
+      "code": ",[..,]",
+      "zero": [],
+      "effect": "0で終わる入力列の各値を2回ずつ出力する。",
+      "sideEffect": "なし"
+    },
+    "COUNT_STREAM": {
+      "category": "streams",
+      "code": ",[>+<,]>.<",
+      "zero": [1],
+      "effect": "0で終わる入力列の値の個数を出力する。",
+      "sideEffect": "右隣のセルに個数を残す。"
+    },
+    "SUM_STREAM": {
+      "category": "streams",
+      "code": ",[[->+<],]>.<",
+      "zero": [1],
+      "effect": "0で終わる入力列の合計を出力する。",
+      "sideEffect": "右隣のセルを合計用に使い、値を残す。"
+    },
+    "REPLACE_ONE": {
+      "category": "rewrites",
+      "code": ",[[->+>+<<]>>[-<<+>>]<<>>+<-[>[-]<[-]]>[<<+>>[-]]<<.,]",
+      "zero": [1, 2],
+      "effect": "0で終わる入力列の1をすべて2に書き換える。",
+      "sideEffect": "右隣と2つ先のセルを作業用に使い、最後に0に戻す。"
     }
   }
 }

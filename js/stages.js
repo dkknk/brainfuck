@@ -14,6 +14,24 @@ window.Tape8Stages = (async () => {
 
   const generateTests = spec => {
     if (spec.kind === "example") return [example(spec.start, spec.goal)];
+    if (spec.kind === "examples") {
+      if (!Array.isArray(spec.cases) || spec.cases.length === 0) {
+        throw new Error("複数例のテストには1件以上の cases が必要です");
+      }
+      return spec.cases.map(({ start, goal }) => example(start, goal));
+    }
+    if (spec.kind === "io-examples") {
+      if (!Array.isArray(spec.cases) || spec.cases.length === 0
+          || spec.cases.some(test => !Array.isArray(test.input) || !Array.isArray(test.output))) {
+        throw new Error("入出力例のテストには input と output の配列が必要です");
+      }
+      return spec.cases.map(({ input, output }) => ({
+        start: [0],
+        input,
+        goal: null,
+        output
+      }));
+    }
     if (spec.kind === "io") {
       return spec.inputs.map(input => ({
         start: [0],
@@ -42,10 +60,25 @@ window.Tape8Stages = (async () => {
 
   const stages = definition.stages.map(stage => ({
     ...stage,
+    target: stage.target ?? "—",
     tests: generateTests(stage.tests)
   }));
   const builtins = definition.builtins;
-  for (const builtin of Object.values(builtins)) builtin.code = builtin.code.replaceAll(" ", "");
+  const functionCategories = definition.functionCategories;
+  if (!functionCategories || typeof functionCategories !== "object" || Array.isArray(functionCategories)) {
+    throw new Error("関数分類の定義がありません");
+  }
+  for (const [categoryId, category] of Object.entries(functionCategories)) {
+    if (typeof category.label !== "string" || !/^#[0-9a-f]{6}$/i.test(category.color)) {
+      throw new Error(`関数分類 ${categoryId} には表示名と6桁の16進色が必要です`);
+    }
+  }
+  for (const [name, builtin] of Object.entries(builtins)) {
+    if (!Object.hasOwn(functionCategories, builtin.category)) {
+      throw new Error(`関数 ${name} の分類が定義されていません: ${builtin.category}`);
+    }
+    builtin.code = window.Tape8Core.compile(builtin.code).code;
+  }
 
-  return { stages, builtins };
+  return { stages, builtins, functionCategories };
 })();
