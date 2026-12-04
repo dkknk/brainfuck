@@ -2,7 +2,7 @@
   "stages": [
     {
       "id": "intro-plus",
-      "label": "+",
+      "label": "0 to 1 !",
       "target": 1,
       "commands": "+",
       "rule": "セル0の値を1にする",
@@ -20,7 +20,7 @@
     },
     {
       "id": "intro-minus",
-      "label": "−",
+      "label": "Repeat?",
       "target": 1,
       "commands": "-",
       "rule": "セル0の値を255にする",
@@ -28,127 +28,8 @@
       "tests": { "kind": "example", "start": [0], "goal": [255] }
     },
     {
-      "id": "increment",
-      "label": "Increment",
-      "target": 1,
-      "frame": 1,
-      "commands": "+",
-      "rule": "セル0の値を1増やす",
-      "grant": "INC",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [1] },
-          { "start": [1], "goal": [2] },
-          { "start": [255], "goal": [0] }
-        ]
-      }
-    },
-    {
-      "id": "decrement",
-      "label": "Decrement",
-      "target": 1,
-      "frame": 1,
-      "commands": "-",
-      "rule": "セル0の値を1減らす",
-      "grant": "DEC",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [255] },
-          { "start": [1], "goal": [0] },
-          { "start": [255], "goal": [254] }
-        ]
-      }
-    },
-    {
-      "id": "add-two",
-      "label": "Add Two",
-      "target": 2,
-      "frame": 1,
-      "commands": "+",
-      "rule": "セル0の値を2増やす",
-      "grant": "ADD2",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [2] },
-          { "start": [3], "goal": [5] },
-          { "start": [254], "goal": [0] }
-        ]
-      }
-    },
-    {
-      "id": "add-three",
-      "label": "Add Three",
-      "target": 3,
-      "frame": 1,
-      "commands": "+",
-      "rule": "セル0の値を3増やす",
-      "grant": "ADD3",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [3] },
-          { "start": [12], "goal": [15] },
-          { "start": [253], "goal": [0] }
-        ]
-      }
-    },
-    {
-      "id": "add-five",
-      "label": "Add Five",
-      "target": 5,
-      "frame": 1,
-      "commands": "+",
-      "rule": "セル0の値を5増やす",
-      "grant": "ADD5",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [5] },
-          { "start": [10], "goal": [15] },
-          { "start": [253], "goal": [2] }
-        ]
-      }
-    },
-    {
-      "id": "subtract-two",
-      "label": "Subtract Two",
-      "target": 2,
-      "frame": 1,
-      "commands": "-",
-      "rule": "セル0の値を2減らす",
-      "grant": "SUB2",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [254] },
-          { "start": [5], "goal": [3] },
-          { "start": [1], "goal": [255] }
-        ]
-      }
-    },
-    {
-      "id": "subtract-three",
-      "label": "Subtract Three",
-      "target": 3,
-      "frame": 1,
-      "commands": "-",
-      "rule": "セル0の値を3減らす",
-      "grant": "SUB3",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0], "goal": [253] },
-          { "start": [9], "goal": [6] },
-          { "start": [2], "goal": [255] }
-        ]
-      }
-    },
-    {
       "id": "intro-io",
-      "label": ", .",
+      "label": "IO",
       "target": 3,
       "commands": ",+.",
       "rule": "Aを読み、Bを出力する",
@@ -163,13 +44,55 @@
       }
     },
     {
+      "id": "intro-output-one",
+      "label": "Output '1'",
+      "target": 50,
+      "commands": "+.",
+      "rule": "文字の 1 を出力する",
+      "hint": "文字は ASCII コードの数値で出力します。セルに 文字 1 のASCIIコードを入れて「.」で出力しましょう。【ヒント】文字0のASCIIコードは48です。",
+      "tests": { "kind": "io-examples", "cases": [{ "input": [], "output": [49] }] }
+    },
+    {
+      "id": "intro-hello-world",
+      "label": "Hello, World!",
+      "target": 366,
+      "commands": "+-.",
+      "rule": "Hello, World! を出力する",
+      "hint": "文字を順番に出力します。",
+      "tests": { "kind": "io-examples", "cases": [{ "input": [], "output": [72, 101, 108, 108, 111, 44, 32, 87, 111, 114, 108, 100, 33] }] }
+    },
+    {
+      "id": "intro-cell-one",
+      "label": "Emoticon",
+      "target": 3,
+      "commands": "+<>",
+      "rule": "セル1の値を1にする",
+      "hint": "操作するセルを指すのが「ポインタ」です。今、ポインタはセル0を指しています。ポインタは「>」で右隣のセルに、「<」で左隣のセルに移動します。このステージ以降は、最後にポインタを開始位置に戻してください。",
+      "tests": {
+        "kind": "examples",
+        "cases": [
+          { "start": [0, 0], "goal": [0, 1] },
+          { "start": [5, 0], "goal": [5, 1] }
+        ]
+      }
+    },
+    {
       "id": "erase",
       "target": 3,
       "frame": 1,
       "rule": "セル 0 の値を 0 にする",
       "grant": "ZERO",
-      "hint": "「[ ]」で囲んだ命令は、現在のセルの値が0でない間、繰り返し実行されます。最初から0なら中の命令を飛ばします。",
+      "hint": "「[」では、現在のセルの値が 0 なら対応する「]」の右隣のセルへ、そうでなければ次の命令へ進みます。\n「]」では、現在のセルの値が 0 なら右隣のセルへ、そうでなければ対応する「[」 の右隣のセルへ進みます。",
       "tests": { "kind": "unary", "operation": "zero" }
+    },
+    {
+      "id": "move",
+      "target": 6,
+      "frame": 2,
+      "rule": "セル 0 の値をセル 1 に移す",
+      "grant": "MOVE",
+      "hint": "「>」はポインタを右へ、「<」は左へ1セル動かします。セル0の値をセル1に移したら、ポインタをセル0に戻します。",
+      "tests": { "kind": "unary", "operation": "move" }
     },
     {
       "id": "set-one",
@@ -206,56 +129,36 @@
       }
     },
     {
-      "id": "move",
+      "id": "movel",
+      "label": "Move Left",
       "target": 6,
-      "frame": 2,
-      "rule": "セル 0 の値をセル 1 に移す",
-      "grant": "MOVE",
-      "hint": "「>」はポインタを右へ、「<」は左へ1セル動かします。セル0の値をセル1に移したら、ポインタをセル0に戻します。",
-      "tests": { "kind": "unary", "operation": "move" }
-    },
-    {
-      "id": "right-plus",
-      "label": "Increment Right",
-      "target": 3,
-      "commands": "+<>",
-      "rule": "セル1の値を1増やす",
+      "frame": 1,
+      "frameLeft": 1,
+      "rule": "現在の値を左隣に足し、現在のセルを 0 にする",
+      "grant": "MOVEL",
       "tests": {
         "kind": "examples",
         "cases": [
-          { "start": [0, 0], "goal": [0, 1] },
-          { "start": [5, 0], "goal": [5, 1] },
-          { "start": [0, 255], "goal": [0, 0] }
+          { "start": { "left": [3], "right": [4] }, "goal": { "left": [7], "right": [0] } },
+          { "start": { "left": [255], "right": [2] }, "goal": { "left": [1], "right": [0] } },
+          { "start": { "left": [8], "right": [0] }, "goal": { "left": [8], "right": [0] } }
         ]
       }
     },
     {
-      "id": "right-minus",
-      "label": "Decrement Right",
-      "target": 3,
-      "commands": "-<>",
-      "rule": "セル1の値を1減らす",
+      "id": "movel2",
+      "label": "Move Left 2",
+      "target": 8,
+      "frame": 1,
+      "frameLeft": 2,
+      "rule": "現在の値を左に 2 セル離れた位置に足し、現在のセルを 0 にする。左隣はそのまま",
+      "grant": "MOVEL2",
       "tests": {
         "kind": "examples",
         "cases": [
-          { "start": [0, 0], "goal": [0, 255] },
-          { "start": [5, 1], "goal": [5, 0] },
-          { "start": [0, 255], "goal": [0, 254] }
-        ]
-      }
-    },
-    {
-      "id": "right-two",
-      "label": "Add Two Right",
-      "target": 4,
-      "commands": "+<>",
-      "rule": "セル1の値を2増やす",
-      "tests": {
-        "kind": "examples",
-        "cases": [
-          { "start": [0, 0], "goal": [0, 2] },
-          { "start": [5, 8], "goal": [5, 10] },
-          { "start": [0, 255], "goal": [0, 1] }
+          { "start": { "left": [3, 7], "right": [4] }, "goal": { "left": [3, 11], "right": [0] } },
+          { "start": { "left": [6, 255], "right": [2] }, "goal": { "left": [6, 1], "right": [0] } },
+          { "start": { "left": [8, 9], "right": [0] }, "goal": { "left": [8, 9], "right": [0] } }
         ]
       }
     },
@@ -281,6 +184,17 @@
       "rule": "セル 0 の値をセル 1 に複製する",
       "grant": "COPY",
       "tests": { "kind": "unary", "operation": "copy" }
+    },
+    {
+      "id": "tmp",
+      "target": 21,
+      "frame": 3,
+      "rule": "セル 0 の値をセル 1 に複製する",
+      "grant": "COPY",
+      "tests": {
+        "kind": "unary",
+        "operation": "copy"
+      }
     },
     {
       "id": "add",
@@ -329,20 +243,6 @@
       "effect": "現在のセルを 0 にする。",
       "sideEffect": "なし"
     },
-    "INC": {
-      "category": "basic",
-      "code": "+",
-      "zero": [],
-      "effect": "現在のセルの値を 1 増やす。",
-      "sideEffect": "なし"
-    },
-    "DEC": {
-      "category": "basic",
-      "code": "-",
-      "zero": [],
-      "effect": "現在のセルの値を 1 減らす。",
-      "sideEffect": "なし"
-    },
     "SET1": {
       "category": "constants",
       "code": "[-]+",
@@ -357,47 +257,26 @@
       "effect": "現在のセルを 2 にする。",
       "sideEffect": "なし"
     },
-    "ADD2": {
-      "category": "arithmetic",
-      "code": "++",
-      "zero": [],
-      "effect": "現在のセルの値を 2 増やす。",
-      "sideEffect": "なし"
-    },
-    "ADD3": {
-      "category": "arithmetic",
-      "code": "+++",
-      "zero": [],
-      "effect": "現在のセルの値を 3 増やす。",
-      "sideEffect": "なし"
-    },
-    "ADD5": {
-      "category": "arithmetic",
-      "code": "+++++",
-      "zero": [],
-      "effect": "現在のセルの値を 5 増やす。",
-      "sideEffect": "なし"
-    },
-    "SUB2": {
-      "category": "arithmetic",
-      "code": "--",
-      "zero": [],
-      "effect": "現在のセルの値を 2 減らす。",
-      "sideEffect": "なし"
-    },
-    "SUB3": {
-      "category": "arithmetic",
-      "code": "---",
-      "zero": [],
-      "effect": "現在のセルの値を 3 減らす。",
-      "sideEffect": "なし"
-    },
     "MOVE": {
       "category": "cells",
       "code": "[->+<]",
       "zero": [1],
       "effect": "現在のセルの値を 0 にし、右隣へ移す。",
       "sideEffect": "なし"
+    },
+    "MOVEL": {
+      "category": "cells",
+      "code": "[-<+>]",
+      "zero": [],
+      "effect": "現在のセルの値を 0 にし、左隣に足す。",
+      "sideEffect": "なし"
+    },
+    "MOVEL2": {
+      "category": "cells",
+      "code": "[-<<+>>]",
+      "zero": [],
+      "effect": "現在のセルの値を 0 にし、左に 2 つ先のセルに足す。",
+      "sideEffect": "左隣のセルは変えない。"
     },
     "COPY": {
       "category": "cells",

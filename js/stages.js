@@ -10,7 +10,19 @@ window.Tape8Stages = (async () => {
   const pairs = [[3, 4], ...values.flatMap(a => values.map(b => [a, b]))];
   const triples = [[2, 3, 4], [0, 3, 4], [3, 0, 4], [3, 4, 0], [1, 1, 1], [5, 4, 3],
     [9, 8, 7], [8, 8, 8], [16, 17, 6], [255, 2, 3], [2, 255, 3], [2, 3, 255]];
-  const example = (start, goal) => ({ start, goal });
+  const example = (start, goal) => {
+    if (goal === null) return { start, goal, origin: 0 };
+    const sides = value => Array.isArray(value) ? { left: [], right: value } : value;
+    const initial = sides(start);
+    const target = sides(goal);
+    const origin = Math.max(initial.left.length, target.left.length);
+    const width = Math.max(initial.right.length, target.right.length, 1);
+    const tape = ({ left, right }) => [
+      ...Array(origin - left.length).fill(0), ...left.slice().reverse(),
+      ...right, ...Array(width - right.length).fill(0)
+    ];
+    return { start: tape(initial), goal: tape(target), origin };
+  };
 
   const generateTests = spec => {
     if (spec.kind === "example") return [example(spec.start, spec.goal)];
@@ -26,7 +38,7 @@ window.Tape8Stages = (async () => {
         throw new Error("入出力例のテストには input と output の配列が必要です");
       }
       return spec.cases.map(({ input, output }) => ({
-        start: [0],
+        start: [0], origin: 0,
         input,
         goal: null,
         output

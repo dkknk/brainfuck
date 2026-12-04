@@ -151,10 +151,11 @@ window.Tape8Core = (() => {
   function createMachine(program, example, warnings = true, trackCells = false) {
     const tape = new Map();
     example.start.forEach((value, index) => { if (value) tape.set(index, value); });
+    const origin = example.origin ?? 0;
     return {
       program, tape, warnings, input: example.input || [], output: [], used: trackCells ? new Set() : null,
-      warning: "", error: "", pointer: 0, logicalPointer: 0, addresses: null, frames: [],
-      rightmost: 0, ip: 0, steps: 0, read: 0
+      warning: "", error: "", pointer: origin, logicalPointer: origin, addresses: null, frames: [],
+      rightmost: origin, ip: 0, steps: 0, read: 0
     };
   }
 
@@ -257,7 +258,7 @@ window.Tape8Core = (() => {
   }
 
   function matches(machine, example) {
-    if (machine.error || machine.pointer !== 0 || machine.output.length !== (example.output || []).length
+    if (machine.error || machine.pointer !== (example.origin ?? 0) || machine.output.length !== (example.output || []).length
         || !machine.output.every((byte, index) => byte === example.output[index])) return false;
     if (example.goal === null) return true;
     if (!example.goal.every((byte, index) => readCell(machine, index) === byte)) return false;

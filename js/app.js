@@ -29,6 +29,8 @@
   let pinnedCallRange = null;
   const mirror = byId("mirror");
   const history = byId("history");
+  const historyLabel = history.textContent;
+  let historyFeedback;
   const runButton = byId("run");
   const caseRunButton = byId("run-case");
   const pauseCaseButton = byId("pause-case");
@@ -87,6 +89,22 @@
   const clearCloseButton = byId("clear-close");
   const unlockDialog = byId("unlock-dialog");
   const warning = byId("warning");
+  let executionWarning = "";
+  let statusError = "";
+  let footprintOverflow = false;
+  function paintWarning() {
+    warning.textContent = [
+      footprintOverflow ? "関数の使用範囲がセル0の左にはみ出します。実行時に範囲外エラーになる可能性があります。" : "",
+      executionWarning,
+      statusError
+    ].filter(Boolean).join("\n");
+    warning.hidden = !warning.textContent;
+    warning.classList.toggle("has-error", footprintOverflow || Boolean(statusError));
+  }
+  function setExecutionWarning(message) {
+    executionWarning = message;
+    paintWarning();
+  }
   const status = byId("status");
   const celebrationLeadIn = 350;
   const clearBurstDuration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200;
@@ -138,7 +156,8 @@
   let legacyIntroCleared = ["store", "tutorial"].some(id => save.normal[id]?.solutions?.length);
   let resumeCopy = Boolean(save.normal.erase?.solutions?.length
     && (save.stage === "copy" || save.normal.copy?.draft || save.normal.copy?.solutions?.length));
-  const allCleared = () => stages.every(clearedForProgress);
+  const extraStages = new Set(["movel", "movel2"]);
+  const allCleared = () => stages.every(stage => extraStages.has(stage.id) || clearedForProgress(stage));
   if (save.completionShown && !allCleared()) save.completionShown = false;
   let stageIndex = stages.findIndex(stage => stage.id === save.stage);
   if (stageIndex < 0 || !unlocked(stageIndex)) {
@@ -178,10 +197,15 @@
   }
 
   function unlocked(index) {
-    if (resumeCopy && stages[index].id === "copy") return true;
+    const id = stages[index].id;
+    if (resumeCopy && id === "copy") return true;
+    if (id === "movel") return clearedForProgress(stages.find(stage => stage.id === "move"));
+    if (id === "movel2") return clearedForProgress(stages.find(stage => stage.id === "movel"));
+    let previous = index - 1;
+    while (previous >= 0 && extraStages.has(stages[previous].id)) previous--;
     return index === 0
-      || Boolean(save.normal[stages[index].id]?.solutions?.length)
-      || clearedForProgress(stages[index - 1]);
+      || Boolean(save.normal[id]?.solutions?.length)
+      || clearedForProgress(stages[previous]);
   }
 
   function clearedForProgress(stage) {
@@ -224,8 +248,10 @@
   }
 
   function setStatus(message = "", kind = "") {
-    status.textContent = message;
+    statusError = kind === "error" ? message : "";
+    status.textContent = kind === "error" ? "" : message;
     status.dataset.kind = kind;
+    paintWarning();
     clearTimeout(clearTimer);
     clearTimeout(celebrationTimer);
     clearTimeout(clearSoundTimer);
@@ -260,6 +286,10 @@
   }
 
   const seikaiSound = new Audio("assets/sounds/seikai.mp3?v=3");
+  const completeSound = new Audio("assets/sounds/zenkuri.mp3");
+  completeSound.preload = "auto";
+  const getFunctionSound = new Audio("assets/sounds/get_func.mp3");
+  getFunctionSound.preload = "auto";
   const functionSound = new Audio("assets/sounds/function.mp3");
   functionSound.volume = 0.2;
   functionSound.preload = "auto";
@@ -292,6 +322,18 @@
     if (save.sound === false) return;
     functionSound.currentTime = 0;
     functionSound.play().catch(error => console.warn("関数効果音を再生できませんでした:", error));
+  }
+
+  function playGetFunctionSound() {
+    if (save.sound === false) return;
+    getFunctionSound.currentTime = 0;
+    getFunctionSound.play().catch(error => console.warn("関数解禁音を再生できませんでした:", error));
+  }
+
+  function playCompleteSound() {
+    if (save.sound === false) return;
+    completeSound.currentTime = 0;
+    completeSound.play().catch(error => console.warn("全クリ効果音を再生できませんでした:", error));
   }
 
   function playKeyboardSound() {
@@ -393,13 +435,18 @@
         const nextIndex = stageIndex + 1;
         const next = stages[nextIndex];
         const canGoNext = Boolean(next && unlocked(nextIndex));
-        clearNextButton.hidden = !canGoNext;
+        clearNextButton.hidden = !completed && !canGoNext;
+        clearNextButton.textContent = completed ? "問題一覧へ" : "次のステージへ";
+        clearNextButton.dataset.destination = completed ? "list" : "next";
         clearMessage.textContent = completed
           ? "全ステージクリア！おめでとうございます。"
           : canGoNext
             ? `次のステージは「${next.label ?? next.id}」です。`
             : "すべてのテストケースに合格しました。";
-        if (!clearDialog.open) clearDialog.showModal();
+        if (!clearDialog.open) {
+          clearDialog.showModal();
+          if (completed) playCompleteSound();
+        }
       }, clearBurstDuration);
     }, celebrationLeadIn);
   }
@@ -628,7 +675,10 @@
     shownTape = { example, machine };
     const goal = byId("goal");
     const hasTapeGoal = !inSandbox && example.goal !== null;
-    const pointer = machine?.pointer ?? 0;
+    const leftOverflow = footprintAtCaret.some(([first]) => first < 0);
+    footprintOverflow = leftOverflow;
+    paintWarning();
+    const pointer = machine?.pointer ?? example.origin ?? 0;
     if (!keepPage) tapeStart = pageStart(pointer);
     const footprintEnd = footprintAtCaret.at(-1)?.[1] ?? 0;
     const last = Math.max(inSandbox ? TAPE_PAGE_SIZE - 1 : 7, tapeEnd(example.start), machine?.rightmost ?? 0, footprintEnd);
@@ -647,7 +697,9 @@
       cell.textContent = value;
       cell.classList.toggle("pointer", index === pointer);
       cell.classList.toggle("zero", value === 0);
-      cell.classList.toggle("used-by-call", footprintAtCaret.some(([first, last]) => index >= first && index <= last));
+      const usedByCall = footprintAtCaret.some(([first, last]) => index >= first && index <= last);
+      cell.classList.toggle("used-by-call", usedByCall);
+      cell.classList.toggle("call-overflow", leftOverflow && (usedByCall || index === 0));
       if (inSandbox) {
         cell.disabled = Boolean(playback);
         cell.setAttribute("aria-label", "セル " + index + "、値 " + value);
@@ -725,9 +777,12 @@
 
   function makeLibraryEntry(stage, program, cells) {
     const frame = stage.frame ?? 1;
+    const left = stage.frameLeft ?? 0;
     const footprint = putInRanges(cells);
-    const work = footprint.filter(([, end]) => end >= frame)
-      .map(([start, end]) => [Math.max(frame, start), end]);
+    const work = footprint.flatMap(([start, end]) => [
+      ...(start < -left ? [[start, Math.min(end, -left - 1)]] : []),
+      ...(end >= frame ? [[Math.max(frame, start), end]] : [])
+    ]);
     return { code: program.code, calls: [...program.calls], bindings: [...program.bindings], footprint, work };
   }
 
@@ -749,7 +804,7 @@
             complete = false;
             break;
           }
-          for (const cell of sample.used) cells.add(cell);
+          for (const cell of sample.used) cells.add(cell - (example.origin ?? 0));
         }
         if (complete) save.entries[name] = makeLibraryEntry(stage, program, cells);
       } catch {
@@ -760,7 +815,7 @@
 
   function positionsForCall(segment, entry) {
     const example = previewExample();
-    let pointer = 0;
+    let pointer = example.origin ?? 0;
     try {
       const program = compile(source.value, library());
       const callStart = program.positions.indexOf(segment.start);
@@ -796,7 +851,7 @@
     footprintKey = key;
     footprintAtCaret = entry ? positionsForCall(segment, entry) : [];
     if (footprintAtCaret.length && !footprintAtCaret.some(([first, last]) => first < tapeStart + TAPE_PAGE_SIZE && last >= tapeStart)) {
-      tapeStart = pageStart(footprintAtCaret[0][0]);
+      tapeStart = pageStart(Math.max(0, footprintAtCaret[0][0]));
       tape.scrollLeft = 0;
     }
     if (shownTape) paintTape(shownTape.example, shownTape.machine, true);
@@ -878,7 +933,8 @@
     const rows = [["処理", effect], ["副作用", sideEffect]];
     const notes = [];
     if (zero.length) {
-      const positions = zero.map(offset => offset === 1 ? "右隣" : "右に " + offset + " つ先");
+      const positions = zero.map(offset => offset === -1 ? "左隣" : offset < 0 ? "左に " + -offset + " つ先" :
+        offset === 0 ? "現在" : offset === 1 ? "右隣" : "右に " + offset + " つ先");
       notes.push(positions.join("と") + "のセルは、呼び出す前に 0 にしておく。");
     }
     if (save.entries[name]?.work?.length) {
@@ -928,7 +984,10 @@
     paintContract(byId("unlock-details"), name);
     setTimeout(() => {
       const showUnlock = () => {
-        if (!unlockDialog.open) unlockDialog.showModal();
+        if (!unlockDialog.open) {
+          unlockDialog.showModal();
+          playGetFunctionSound();
+        }
       };
       if (clearDialog.open) clearDialog.addEventListener("close", showUnlock, { once: true });
       else showUnlock();
@@ -1048,11 +1107,11 @@
   }
 
   function sandboxExample() {
-    return { start: sandboxStartValues(), input: inputEncoder.encode(sandbox.input), goal: [] };
+    return { start: sandboxStartValues(), origin: 0, input: inputEncoder.encode(sandbox.input), goal: [] };
   }
 
   function previewExample() {
-    return inSandbox ? { start: sandboxStartValues(), goal: [] } : stages[stageIndex].tests[replayCase ?? 0];
+    return inSandbox ? { start: sandboxStartValues(), origin: 0, goal: [] } : stages[stageIndex].tests[replayCase ?? 0];
   }
 
   function paintCaseControls() {
@@ -1122,7 +1181,7 @@
             activeCharacter = -1;
             showExecution(job.example, job.machine);
             tape.scrollLeft = scrollLeft;
-            warning.textContent = "";
+            setExecutionWarning("");
             setStatus();
             updateExecutionButtons();
             store();
@@ -1163,6 +1222,8 @@
     save.stage = stage.id;
     save.view = inSandbox ? "sandbox" : "stage";
     source.value = inSandbox ? sandbox.draft : record().draft;
+    clearTimeout(historyFeedback);
+    history.textContent = historyLabel;
     source.setSelectionRange(0, 0);
     editor.scrollTop = 0;
     editor.scrollLeft = 0;
@@ -1187,7 +1248,7 @@
     paintTape(previewExample());
     paintEditor();
     paintLength();
-    warning.textContent = "";
+    setExecutionWarning("");
     setStatus();
     store();
     updateExecutionButtons();
@@ -1208,7 +1269,7 @@
     paintLength();
     updateFootprintAtCaret();
     setStatus(storageFailed ? "このブラウザでは保存できません" : "", storageFailed ? "error" : "");
-    warning.textContent = "";
+    setExecutionWarning("");
   }
 
   function isTouchInput(event) {
@@ -1335,7 +1396,7 @@
     }
     const stage = inSandbox ? null : stages[stageIndex];
     const text = source.value;
-    warning.textContent = "";
+    setExecutionWarning("");
     setStatus();
     activeCharacter = -1;
     paintEditor();
@@ -1393,7 +1454,7 @@
   }
 
   function caseFailureDetail(machine, example) {
-    return machine.error || (machine.pointer !== 0 ? "ポインタをセル 0 に戻す" :
+    return machine.error || (machine.pointer !== (example.origin ?? 0) ? "ポインタを開始位置に戻す" :
       example.goal === null ? "出力が目標と一致しません" :
       machine.output.length ? "出力は空にする" : "目標と一致しません");
   }
@@ -1422,7 +1483,7 @@
     resetCaseVerdicts();
     activeCharacter = -1;
     showExecution(job.example, job.machine);
-    warning.textContent = "";
+    setExecutionWarning("");
     setStatus("ケースをリセットしました");
     updateExecutionButtons();
   }
@@ -1444,7 +1505,7 @@
       if (playback !== turn) return false;
       done = advance(machine, animate ? speedOption.budget : 24_000);
       showExecution(example, machine, !done);
-      warning.textContent = machine.warning;
+      setExecutionWarning(machine.warning);
       if (animate) {
         await nextFrame();
         if (playback !== turn) return false;
@@ -1483,7 +1544,7 @@
         active.judged = true;
         setPlayback(null);
         showExecution(example, machine);
-        warning.textContent = firstWarning;
+        setExecutionWarning(firstWarning);
         setStatus(machine.error || "実行完了", machine.error ? "error" : "");
         return;
       }
@@ -1492,7 +1553,7 @@
         active.judged = true;
         setPlayback(null);
         showExecution(example, machine);
-        warning.textContent = firstWarning;
+        setExecutionWarning(firstWarning);
         const detail = caseFailureDetail(machine, example);
         if (replay === null) failedCase = index;
         failedDetail = detail;
@@ -1505,11 +1566,11 @@
       if (replay !== null) {
         setPlayback(null);
         showExecution(example, machine);
-        warning.textContent = firstWarning;
+        setExecutionWarning(firstWarning);
         setStatus();
         return;
       }
-      if (machine.used) for (const cell of machine.used) used.add(cell);
+      if (machine.used) for (const cell of machine.used) used.add(cell - (example.origin ?? 0));
       showExecution(example, machine);
       paintCaseGauge(index + 1, tests.length);
       await wait(caseDelay(index, tests.length));
@@ -1518,7 +1579,7 @@
       if (playback !== turn) return;
     }
     setPlayback(null);
-    warning.textContent = firstWarning;
+    setExecutionWarning(firstWarning);
     finish(stage, program, text, used);
   }
 
@@ -1549,7 +1610,7 @@
     if (current.stage) showCaseVerdict("実行中");
     if (!await executeVisibly(current, turn, true)) return;
     setPlayback(null);
-    warning.textContent = current.machine.warning;
+    setExecutionWarning(current.machine.warning);
     showLocalCaseResult(current);
   }
 
@@ -1569,7 +1630,7 @@
     const { example, machine } = current;
     const done = advance(machine, 1);
     showExecution(example, machine, !done);
-    warning.textContent = machine.warning;
+    setExecutionWarning(machine.warning);
     if (done) showLocalCaseResult(current);
   }
 
@@ -1641,7 +1702,7 @@
   warnToggle.checked = save.warnings;
   warnToggle.addEventListener("change", () => {
     save.warnings = warnToggle.checked;
-    if (!save.warnings) warning.textContent = "";
+    if (!save.warnings) setExecutionWarning("");
     store();
   });
   instantToggle.checked = Boolean(save.instant);
@@ -1683,7 +1744,7 @@
         save.entries[stage.grant] ??= {
           code: definition.code,
           calls: [],
-          footprint: [[0, frame - 1]],
+          footprint: [[-(stage.frameLeft ?? 0), frame - 1]],
           work: []
         };
       }
@@ -1793,6 +1854,12 @@
   byId("preferences-close").addEventListener("click", () => preferences.close());
   byId("unlock-close").addEventListener("click", () => unlockDialog.close());
   clearNextButton.addEventListener("click", () => {
+    if (clearNextButton.dataset.destination === "list") {
+      clearDialog.close();
+      playStageTransitionSound();
+      showStageList(true);
+      return;
+    }
     const nextIndex = stageIndex + 1;
     if (!stages[nextIndex] || !unlocked(nextIndex)) return;
     clearDialog.close();
@@ -1800,6 +1867,7 @@
   });
   clearCloseButton.addEventListener("click", () => clearDialog.close());
   async function copyBrainfuck() {
+    playStageTransitionSound();
     try {
       const expanded = exportBrainfuck(compile(source.value, library(), false));
       try {
@@ -1827,10 +1895,14 @@
 
   copyButton.addEventListener("click", copyBrainfuck);
   history.addEventListener("click", () => {
+    playStageTransitionSound();
     const latest = record().solutions.at(-1);
     if (latest === undefined) return;
     source.value = latest;
     edited();
+    clearTimeout(historyFeedback);
+    history.textContent = "✓ 読み込み";
+    historyFeedback = setTimeout(() => { history.textContent = historyLabel; }, 1300);
   });
   source.addEventListener("input", () => {
     edited();

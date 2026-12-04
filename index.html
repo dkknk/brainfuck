@@ -70,6 +70,7 @@
         <div class="tape-block" id="tape-block">
           <div class="tape-line"><span title="実行中のテープ" aria-hidden="true">▸</span><div id="tape" class="cells" role="group" aria-label="現在のテープ。ドラッグまたは左右キーで表示範囲を移動" tabindex="0"></div></div>
           <div class="tape-line" id="goal-line"><span title="目標" aria-hidden="true">◎</span><div id="goal" class="cells" aria-label="目標のテープ"></div></div>
+          <p id="warning" role="status" hidden></p>
           <div id="clear-burst" aria-hidden="true" hidden></div>
         </div>
       </section>
@@ -109,7 +110,7 @@
           <div class="controls code-actions">
             <output id="length" hidden aria-label="展開後の命令数"></output>
             <button type="button" id="copy-bf">展開したコードをコピー</button>
-            <button type="button" id="history" title="最後に正解したコードをロード" hidden>↶ 解法</button>
+            <button type="button" id="history" title="前回の解法をロード" hidden>↶ 前回の解法</button>
           </div>
         </div>
         <p id="sandbox-output-line" hidden><span>出力</span><output id="sandbox-output" aria-live="off"></output></p>
@@ -126,7 +127,6 @@
       </section>
       <p id="io-example" hidden></p>
       <p id="status" role="status"></p>
-      <p id="warning" role="status"></p>
     </div>
   </main>
 
