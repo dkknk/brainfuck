@@ -587,6 +587,10 @@
     goal.scrollLeft = tape.scrollLeft;
     const output = machine?.output ?? [];
     const hasOutputGoal = example.goal === null;
+    const hasInput = Array.isArray(example.input);
+    sandboxSetup.hidden = !inSandbox && !hasInput;
+    sandboxInput.readOnly = !inSandbox;
+    sandboxInput.value = inSandbox ? sandbox.input : hasInput ? example.input.join(" ") : "";
     byId("io-example").hidden = !hasOutputGoal;
     byId("sandbox-output-line").hidden = !hasOutputGoal && (!(inSandbox || replayCase !== null) || !output.length);
     if (hasOutputGoal) {
@@ -1086,10 +1090,9 @@
     guide.textContent = stage.hint ?? "";
     byId("goal-line").hidden = inSandbox || stage.tests[0].goal === null;
     for (const command of byId("commands").children) {
-      command.hidden = !inSandbox && Boolean(stage.commands) && !stage.commands.includes(command.textContent);
+      command.hidden = !inSandbox && Boolean(stage.commands)
+        && command.dataset.action !== "backspace" && !stage.commands.includes(command.textContent);
     }
-    sandboxSetup.hidden = !inSandbox;
-    if (inSandbox) sandboxInput.value = sandbox.input;
     footprintKey = "";
     footprintAtCaret = [];
     paintNavigation();
@@ -1140,6 +1143,20 @@
     const end = source.selectionEnd;
     source.value = source.value.slice(0, start) + text + source.value.slice(end);
     source.setSelectionRange(start + text.length, start + text.length);
+    edited();
+  }
+
+  function deleteBackward(focusEditor = true) {
+    if (focusEditor) {
+      source.focus({ preventScroll: true });
+      if (document.execCommand?.("delete")) return;
+    }
+    const start = source.selectionStart;
+    const end = source.selectionEnd;
+    if (start === end && start === 0) return;
+    const deleteFrom = start === end ? start - 1 : start;
+    source.value = source.value.slice(0, deleteFrom) + source.value.slice(end);
+    source.setSelectionRange(deleteFrom, deleteFrom);
     edited();
   }
 
@@ -1492,6 +1509,23 @@
     });
     byId("commands").append(button);
   }
+
+  const backspaceButton = document.createElement("button");
+  backspaceButton.type = "button";
+  backspaceButton.textContent = "⌫";
+  backspaceButton.dataset.action = "backspace";
+  backspaceButton.setAttribute("aria-label", "Backspace");
+  backspaceButton.title = "Backspace · カーソル前を削除";
+  backspaceButton.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch") source.blur();
+  });
+  backspaceButton.addEventListener("click", event => {
+    const touch = isTouchInput(event);
+    if (touch) source.blur();
+    playKeyboardSound();
+    deleteBackward(!touch);
+  });
+  byId("commands").append(backspaceButton);
 
   for (let index = 0; index < 14; index++) {
     const spark = document.createElement("span");
