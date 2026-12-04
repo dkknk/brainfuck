@@ -1,0 +1,46 @@
+@font-face {
+  font-family: "Zen Maru Gothic Medium";
+  src: url("../assets/fonts/ZenMaruGothic-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+3040-309F, U+30A0-30FF, U+31F0-31FF,
+    U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF61-FF9F;
+}
+
+@font-face {
+  font-family: "Zen Maru Gothic Bold";
+  src: url("../assets/fonts/ZenMaruGothic-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+3040-309F, U+30A0-30FF, U+31F0-31FF,
+    U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF61-FF9F;
+}
+
+body {
+  font-family: "Zen Maru Gothic Medium", system-ui, sans-serif;
+}
+
+button,
+select,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.stage-state {
+  font-family: "Zen Maru Gothic Bold", system-ui, sans-serif;
+}
+
+#case-verdict {
+  font-family: "Zen Maru Gothic Medium", var(--mono);
+}
+
+@media (max-width: 520px) {
+  .top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+}
