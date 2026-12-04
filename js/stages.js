@@ -1,7 +1,7 @@
 "use strict";
 
 window.Tape8Stages = (async () => {
-  const response = await fetch("stages.json");
+  const response = await fetch("stages.json?v=2");
   if (!response.ok) throw new Error(`ステージ定義を読み込めません (${response.status})`);
   const definition = await response.json();
 
@@ -30,14 +30,6 @@ window.Tape8Stages = (async () => {
         input,
         goal: null,
         output
-      }));
-    }
-    if (spec.kind === "io") {
-      return spec.inputs.map(input => ({
-        start: [0],
-        input: [input],
-        goal: null,
-        output: [(input + 1) % 256]
       }));
     }
     if (spec.kind === "unary") {

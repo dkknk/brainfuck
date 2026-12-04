@@ -92,7 +92,7 @@ h1, h2, p { margin: 0; }
   font-size: 13px;
 }
 #sandbox-setup label { flex: 0 0 auto; }
-#sandbox-setup input {
+#sandbox-setup textarea {
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -102,6 +102,7 @@ h1, h2, p { margin: 0; }
   background: var(--editor);
   color: var(--text);
   font: 16px var(--mono);
+  resize: vertical;
 }
 #sandbox-output-line, #io-example {
   margin-top: 8px;
@@ -367,7 +368,11 @@ button.cell:focus-visible { outline-offset: -2px; }
   line-height: 1;
 }
 .editor-tile.function-name { font-size: calc(11px * var(--editor-zoom)); letter-spacing: -.045em; }
-.editor-tile.active-op { outline: 2px solid #f2ffd9; outline-offset: 1px; }
+.editor-tile.active-op {
+  outline: 2px solid #f2ffd9;
+  outline-offset: 1px;
+  filter: drop-shadow(0 0 7px var(--piece));
+}
 .editor .repeat-badge {
   position: absolute;
   top: calc(-6px * var(--editor-zoom));

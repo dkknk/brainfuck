@@ -55,6 +55,7 @@
   let footprintKey = "";
   const sandboxInput = byId("sandbox-input");
   const sandboxOutput = byId("sandbox-output");
+  const inputEncoder = new TextEncoder();
   const outputDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const OUTPUT_DISPLAY_LIMIT = 32 * 1024;
   const preferences = byId("preferences");
@@ -142,7 +143,7 @@
   let stageIndex = stages.findIndex(stage => stage.id === save.stage);
   if (stageIndex < 0 || !unlocked(stageIndex)) {
     const firstUnsolved = stages.findIndex(stage => !clearedForProgress(stage));
-    stageIndex = Math.max(0, firstUnsolved);
+    stageIndex = firstUnsolved >= 0 ? firstUnsolved : stages.length - 1;
   }
 
   const savedSpeed = speedAliases[save.speed] ?? save.speed;
@@ -153,6 +154,9 @@
   let storageFailed = false;
   let activeCharacter = -1;
   let soundContext;
+  let waitingBufferPromise;
+  let waitingSource;
+  let waitingStartRequest = 0;
   let clearTimer;
   let celebrationTimer;
   let clearSoundTimer;
@@ -302,14 +306,76 @@
     stageTransitionSound.play().catch(error => console.warn("ステージ遷移音を再生できませんでした:", error));
   }
 
-  function syncWaitingSound() {
-    if (playback?.waitingSound && save.sound !== false) {
-      if (waitingSound.paused) {
-        waitingSound.play().catch(error => console.warn("待機効果音を再生できませんでした:", error));
+  function loadWaitingBuffer() {
+    waitingBufferPromise ??= fetch("assets/sounds/waiting.mp3")
+      .then(response => {
+        if (!response.ok) throw new Error(`待機効果音を読み込めません (${response.status})`);
+        return response.arrayBuffer();
+      })
+      .then(data => soundContext.decodeAudioData(data));
+    return waitingBufferPromise;
+  }
+
+  function makeSeamlessLoopBuffer(buffer) {
+    const fadeFrames = Math.min(Math.round(buffer.sampleRate * 0.05), Math.floor(buffer.length / 4));
+    if (!fadeFrames) return buffer;
+    const loopBuffer = soundContext.createBuffer(
+      buffer.numberOfChannels,
+      buffer.length - fadeFrames,
+      buffer.sampleRate
+    );
+    const overlapStart = buffer.length - fadeFrames * 2;
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const input = buffer.getChannelData(channel);
+      const output = loopBuffer.getChannelData(channel);
+      output.set(input.subarray(fadeFrames, buffer.length - fadeFrames));
+      for (let frame = 0; frame < fadeFrames; frame++) {
+        const progress = (frame + 1) / fadeFrames;
+        const tail = input[overlapStart + fadeFrames + frame];
+        const head = input[frame];
+        output[overlapStart + frame] = tail * Math.cos(progress * Math.PI / 2)
+          + head * Math.sin(progress * Math.PI / 2);
       }
-    } else if (!waitingSound.paused) {
-      waitingSound.pause();
+    }
+    return loopBuffer;
+  }
+
+  async function syncWaitingSound() {
+    const shouldPlay = playback?.waitingSound && save.sound !== false;
+    if (!shouldPlay) {
+      waitingStartRequest++;
+      if (waitingSource) {
+        waitingSource.stop();
+        waitingSource.disconnect();
+        waitingSource = null;
+      }
+      if (!waitingSound.paused) {
+        waitingSound.pause();
+        waitingSound.currentTime = 0;
+      }
+      return;
+    }
+    if (waitingSource || !waitingSound.paused) return;
+    if (!soundContext) {
+      waitingSound.play().catch(error => console.warn("待機効果音を再生できませんでした:", error));
+      return;
+    }
+
+    const request = ++waitingStartRequest;
+    try {
+      const buffer = makeSeamlessLoopBuffer(await loadWaitingBuffer());
+      if (request !== waitingStartRequest || !playback?.waitingSound || save.sound === false) return;
+      const source = soundContext.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(soundContext.destination);
+      source.start();
+      waitingSource = source;
+    } catch (error) {
+      if (request !== waitingStartRequest || !playback?.waitingSound || save.sound === false) return;
+      console.warn("待機効果音のループを準備できませんでした:", error);
       waitingSound.currentTime = 0;
+      waitingSound.play().catch(error => console.warn("待機効果音を再生できませんでした:", error));
     }
   }
 
@@ -411,6 +477,23 @@
       activeTile = row?.segments.find(segment => activeCharacter >= segment.start && activeCharacter < segment.end)?.tile;
       activeTile?.classList.add("active-op");
       renderedActive = activeCharacter;
+    }
+    if (activeCharacter >= 0 && activeTile) revealEditorTile(activeTile);
+  }
+
+  function revealEditorTile(tile) {
+    const viewport = editor.getBoundingClientRect();
+    const rect = tile.getBoundingClientRect();
+    const margin = 12;
+    if (rect.left < viewport.left + margin) {
+      editor.scrollLeft += rect.left - viewport.left - margin;
+    } else if (rect.right > viewport.right - margin) {
+      editor.scrollLeft += rect.right - viewport.right + margin;
+    }
+    if (rect.top < viewport.top + margin) {
+      editor.scrollTop += rect.top - viewport.top - margin;
+    } else if (rect.bottom > viewport.bottom - margin) {
+      editor.scrollTop += rect.bottom - viewport.bottom + margin;
     }
   }
 
@@ -519,8 +602,7 @@
     let text = first ? "… " : "";
     for (let index = first; index < output.length; index++) {
       const byte = output[index];
-      if (byte === 13 && output[index + 1] === 10) continue;
-      if (byte === 10 || (byte >= 32 && byte <= 126)) {
+      if (byte >= 32 && byte <= 126) {
         text += String.fromCharCode(byte);
         continue;
       }
@@ -591,11 +673,12 @@
     const hasInput = Array.isArray(example.input);
     sandboxSetup.hidden = !inSandbox && !hasInput;
     sandboxInput.readOnly = !inSandbox;
-    sandboxInput.value = inSandbox ? sandbox.input : hasInput ? example.input.join(" ") : "";
+    sandboxInput.value = inSandbox ? sandbox.input : hasInput ? formatOutput(example.input) : "";
     byId("io-example").hidden = !hasOutputGoal;
     byId("sandbox-output-line").hidden = !hasOutputGoal && (!(inSandbox || replayCase !== null) || !output.length);
     if (hasOutputGoal) {
-      byId("io-example").textContent = "サンプル1 · 入力 " + example.input.join(" ") + " → 目標 " + example.output.join(" ");
+      byId("io-example").textContent = "サンプル1 · 入力 " + formatOutput(example.input)
+        + " → 目標 " + formatOutput(example.output);
     }
     if (inSandbox) {
       byId("rule").textContent = job && !playback && machine
@@ -603,9 +686,11 @@
         : "セルをタップして初期値を編集";
     }
     if (!byId("sandbox-output-line").hidden) {
-      sandboxOutput.textContent = hasOutputGoal
-        ? output.length ? output.slice(-OUTPUT_DISPLAY_LIMIT).join(" ") + " · " + formatOutput(output) : "—"
-        : formatOutput(output);
+      if (!output.length) {
+        sandboxOutput.textContent = hasOutputGoal ? "—" : "";
+      } else {
+        sandboxOutput.textContent = formatOutput(output);
+      }
     }
   }
 
@@ -951,19 +1036,19 @@
     return Math.max(0, Math.min(255, Number(integer)));
   }
 
-  function parseBytes(text) {
+  function parseCellValues(text) {
     return text.split(/[\s,]+/).filter(Boolean).map(toByte);
   }
 
   function sandboxStartValues() {
     if (typeof sandbox.start === "string") {
-      return new Map(parseBytes(sandbox.start).map((value, index) => [index, value]).filter(([, value]) => value));
+      return new Map(parseCellValues(sandbox.start).map((value, index) => [index, value]).filter(([, value]) => value));
     }
     return new Map(Object.entries(sandbox.start ?? {}).map(([index, value]) => [Number(index), value]));
   }
 
   function sandboxExample() {
-    return { start: sandboxStartValues(), input: parseBytes(sandbox.input), goal: [] };
+    return { start: sandboxStartValues(), input: inputEncoder.encode(sandbox.input), goal: [] };
   }
 
   function previewExample() {
