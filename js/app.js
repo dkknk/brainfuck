@@ -56,6 +56,7 @@
   const sandboxInput = byId("sandbox-input");
   const sandboxOutput = byId("sandbox-output");
   const outputDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const OUTPUT_DISPLAY_LIMIT = 32 * 1024;
   const preferences = byId("preferences");
   const instantToggle = byId("instant-toggle");
   const soundToggle = byId("sound-toggle");
@@ -514,7 +515,7 @@
   }
 
   function formatOutput(output) {
-    const first = Math.max(0, output.length - 256);
+    const first = Math.max(0, output.length - OUTPUT_DISPLAY_LIMIT);
     let text = first ? "… " : "";
     for (let index = first; index < output.length; index++) {
       const byte = output[index];
@@ -603,7 +604,7 @@
     }
     if (!byId("sandbox-output-line").hidden) {
       sandboxOutput.textContent = hasOutputGoal
-        ? output.length ? output.slice(-256).join(" ") + " · " + formatOutput(output) : "—"
+        ? output.length ? output.slice(-OUTPUT_DISPLAY_LIMIT).join(" ") + " · " + formatOutput(output) : "—"
         : formatOutput(output);
     }
   }

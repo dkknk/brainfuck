@@ -129,6 +129,7 @@ h1, h2, p { margin: 0; }
   overflow-wrap: anywhere;
   color: var(--text);
   font-family: var(--mono);
+  font-size: 16px;
 }
 .stage-state { color: var(--muted); font: 12px system-ui, sans-serif; }
 .stage-result { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }

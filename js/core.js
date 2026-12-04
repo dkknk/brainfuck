@@ -2,9 +2,10 @@
 
 window.Tape8Core = (() => {
   const TAPE_PAGE_SIZE = 32;
-  const CODE_LIMIT = 100_000;
+  const CODE_LIMIT = 256 * 1024;
+  const EXPORT_LIMIT = 2 * 1024 * 1024;
   const REPEAT_LIMIT = 255;
-  const STEP_LIMIT = 2_000_000;
+  const STEP_LIMIT = 256 * 1024;
   const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
   function compile(source, library = {}, requireBalanced = true) {
@@ -79,7 +80,7 @@ window.Tape8Core = (() => {
 
     function emit(op, count = 1) {
       size += count;
-      if (size > 2_000_000) throw new Error("コピー用の展開結果が長すぎます");
+      if (size > EXPORT_LIMIT) throw new Error("コピー用の展開結果が長すぎます");
       result.push(op.repeat(count));
     }
     function unresolved() {
