@@ -590,7 +590,7 @@
     byId("io-example").hidden = !hasOutputGoal;
     byId("sandbox-output-line").hidden = !hasOutputGoal && (!(inSandbox || replayCase !== null) || !output.length);
     if (hasOutputGoal) {
-      byId("io-example").textContent = "入力 " + example.input.join(" ") + " → 目標 " + example.output.join(" ");
+      byId("io-example").textContent = "サンプル1 · 入力 " + example.input.join(" ") + " → 目標 " + example.output.join(" ");
     }
     if (inSandbox) {
       byId("rule").textContent = job && !playback && machine
