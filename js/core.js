@@ -11,7 +11,6 @@ window.Tape8Core = (() => {
   function compile(source, library = {}, requireBalanced = true) {
     const code = [];
     const positions = [];
-    const calls = new Map();
     const bindings = new Map();
     const tokens = /([+<>-])([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)|[\[\],.]|([A-Za-z][A-Za-z0-9_]*!?)|\s+|./gs;
     for (const token of source.matchAll(tokens)) {
@@ -31,13 +30,6 @@ window.Tape8Core = (() => {
 
         const wrap = Boolean(entry.bindings?.length);
         const start = code.length + Number(wrap);
-        if (entry.code.length) {
-          calls.set(start, [{ name, zero: entry.zero, work: entry.work ?? [] }]);
-          for (const [offset, nested] of entry.calls || []) {
-            const index = start + offset;
-            calls.set(index, [...(calls.get(index) || []), ...nested]);
-          }
-        }
         for (const [offset, binding] of entry.bindings || []) bindings.set(start + offset, binding);
         if (wrap) bindings.set(code.length, { name });
         fragment = wrap ? "{" + entry.code + "}" : entry.code;
@@ -66,7 +58,7 @@ window.Tape8Core = (() => {
       }
     });
     if (requireBalanced && stack.length) throw new Error("対応する ] がありません");
-    return { code: code.join(""), positions, jumps, calls, bindings };
+    return { code: code.join(""), positions, jumps, bindings };
   }
 
   function exportBrainfuck(program) {
@@ -148,13 +140,13 @@ window.Tape8Core = (() => {
     else machine.tape.delete(index);
   }
 
-  function createMachine(program, example, warnings = true, trackCells = false) {
+  function createMachine(program, example, trackCells = false) {
     const tape = new Map();
     example.start.forEach((value, index) => { if (value) tape.set(index, value); });
     const origin = example.origin ?? 0;
     return {
-      program, tape, warnings, input: example.input || [], output: [], used: trackCells ? new Set() : null,
-      warning: "", error: "", pointer: origin, logicalPointer: origin, addresses: null, frames: [],
+      program, tape, input: example.input || [], output: [], used: trackCells ? new Set() : null,
+      error: "", pointer: origin, logicalPointer: origin, addresses: null, frames: [],
       rightmost: origin, ip: 0, steps: 0, read: 0
     };
   }
@@ -187,28 +179,6 @@ window.Tape8Core = (() => {
     movePointer(machine, 0);
   }
 
-  function dirtyCell(machine, { zero, work = [] }) {
-    for (const offset of zero) {
-      const cell = address(machine, machine.logicalPointer + offset);
-      if (readCell(machine, cell)) return cell;
-    }
-    if (!work.length) return undefined;
-    if (!machine.addresses) {
-      for (const cell of machine.tape.keys()) {
-        const offset = cell - machine.logicalPointer;
-        if (work.some(([first, last]) => offset >= first && offset <= last)) return cell;
-      }
-    } else {
-      for (const [first, last] of work) {
-        for (let offset = first; offset <= last; offset++) {
-          const cell = address(machine, machine.logicalPointer + offset);
-          if (readCell(machine, cell)) return cell;
-        }
-      }
-    }
-    return undefined;
-  }
-
   function advance(machine, budget, stopAt = -1) {
     const { program } = machine;
     while (!machine.error && machine.ip < program.code.length && machine.ip !== stopAt) {
@@ -221,15 +191,6 @@ window.Tape8Core = (() => {
         continue;
       }
       if (budget <= 0) break;
-      if (machine.warnings && !machine.warning) {
-        for (const contract of program.calls.get(machine.ip) || []) {
-          const cell = dirtyCell(machine, contract);
-          if (cell !== undefined) {
-            machine.warning = contract.name.toLowerCase() + " · セル " + cell + " はゼロ保証外";
-            break;
-          }
-        }
-      }
       if (op === "{") {
         enterFunction(machine, program.bindings.get(machine.ip));
         machine.ip++;

@@ -6,12 +6,12 @@
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <title>TAPE/8</title>
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=13">
   <link rel="stylesheet" href="css/japanese.css">
-  <script defer src="js/core.js?v=4"></script>
-  <script defer src="js/test-cases.js?v=1"></script>
-  <script defer src="js/stages.js?v=2"></script>
-  <script defer src="js/app.js?v=18"></script>
+  <script defer src="js/core.js?v=5"></script>
+  <script defer src="js/test-cases.js?v=4"></script>
+  <script defer src="js/stages.js?v=5"></script>
+  <script defer src="js/app.js?v=24"></script>
 </head>
 <body>
   <main class="game">
@@ -54,6 +54,10 @@
               </div>
               <div id="case-verdict" hidden></div>
             </div>
+          </div>
+          <div id="stage-final-change" class="stage-final-change" hidden>
+            <h3>終了時に値を変更してよいセル</h3>
+            <span id="stage-final-change-cells"></span>
           </div>
           <p id="tutorial-guide" hidden></p>
           <section id="failed-case" aria-labelledby="failed-case-title" hidden>
@@ -155,9 +159,9 @@
       <h2 id="preferences-title">設定</h2>
       <button type="button" class="icon" id="preferences-close" aria-label="閉じる" autofocus>×</button>
     </header>
-    <label><input type="checkbox" id="warn-toggle"> ゼロ保証の警告</label>
-    <label><input type="checkbox" id="instant-toggle"> 命令をまとめて実行</label>
-    <label><input type="checkbox" id="sound-toggle"> 効果音・BGM</label>
+    <label><input type="checkbox" id="footprint-toggle"> 関数の使用セルの表示</label>
+    <label><input type="checkbox" id="sound-effects-toggle"> 効果音</label>
+    <label><input type="checkbox" id="bgm-toggle"> BGM</label>
     <section class="debug-settings" aria-label="進捗">
       <button type="button" id="reset-progress">ゲームの進捗をリセット</button>
     </section>

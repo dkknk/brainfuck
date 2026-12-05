@@ -101,6 +101,12 @@ window.Tape8TestCases = (() => {
   }
 
   function generate(spec, definitions = {}) {
+    if (definitions.disabledTestKinds?.includes(spec.kind)) {
+      throw new Error("削除済みのテスト種別: " + spec.kind);
+    }
+    if (spec.operation && definitions.disabledTestOperations?.includes(spec.operation)) {
+      throw new Error("削除済みの operation: " + spec.operation);
+    }
     if (spec.kind === "example") return [example(spec.start, spec.goal)];
     if (spec.kind === "examples") {
       if (!Array.isArray(spec.cases) || !spec.cases.length) throw new Error("複数例には1件以上の cases が必要です");
@@ -114,13 +120,28 @@ window.Tape8TestCases = (() => {
     if (custom) return custom;
     if (spec.kind === "unary") {
       if (spec.operation === "zero") return unary.map(x => example([x], [0]));
-      if (spec.operation === "move") return unary.map(x => example([x, 0], [0, x]));
-      if (spec.operation === "copy") return unary.map(x => example([x, 0, 0], [x, x, 0]));
-      if (spec.operation === "div2") return unary.map(x => example([x, 0, 0], [x % 2, Math.floor(x / 2), 0]));
+      if (spec.operation === "move") return [
+        example([4, 3], [0, 7]),
+        example([255, 2], [0, 1]),
+        ...unary.map(x => example([x, 0], [0, x]))
+      ];
+      if (spec.operation === "copy") return [
+        example([4, 3, 7], [4, 4, 0]),
+        example([0, 255, 9], [0, 0, 0]),
+        ...unary.map(x => example([x, 0, 0], [x, x, 0]))
+      ];
+      if (spec.operation === "div2") return [
+        example([7, 9, 8, 5], [1, 3, 0, 5]),
+        example([0, 4, 5, 8], [0, 0, 0, 8]),
+        ...unary.map(x => example([x, 0, 0], [x % 2, Math.floor(x / 2), 0]))
+      ];
     }
     if (spec.kind === "pairs") {
-      if (spec.operation === "add") return pairs.map(([a, b]) => example([a, b], [(a + b) % 256, 0]));
-      if (spec.operation === "mul") return pairs.map(([a, b]) => example([a, b, 0, 0], [a * b % 256, 0, 0, 0]));
+      if (spec.operation === "mul") return [
+        example([3, 4, 9, 7], [12, 0, 0, 0]),
+        example([0, 5, 3, 9], [0, 0, 0, 0]),
+        ...pairs.map(([a, b]) => example([a, b, 0, 0], [a * b % 256, 0, 0, 0]))
+      ];
     }
     if (spec.kind === "triples" && !spec.operation) {
       return triples.map(([a, b, c]) => example([a, b, c], [a * b * c % 256, 0, 0]));

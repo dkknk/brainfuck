@@ -1,7 +1,7 @@
 "use strict";
 
 window.Tape8Stages = (async () => {
-  const response = await fetch("stages.json?v=2");
+  const response = await fetch("stages.json?v=13");
   if (!response.ok) throw new Error(`ステージ定義を読み込めません (${response.status})`);
   const definition = await response.json();
 
