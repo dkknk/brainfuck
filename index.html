@@ -6,11 +6,12 @@
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <title>TAPE/8</title>
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
   <link rel="stylesheet" href="css/japanese.css">
   <script defer src="js/core.js?v=4"></script>
-  <script defer src="js/stages.js?v=1"></script>
-  <script defer src="js/app.js?v=16"></script>
+  <script defer src="js/test-cases.js?v=1"></script>
+  <script defer src="js/stages.js?v=2"></script>
+  <script defer src="js/app.js?v=17"></script>
 </head>
 <body>
   <main class="game">
@@ -81,13 +82,16 @@
       </div>
       <section class="console" aria-label="コード">
         <div class="console-top">
-          <div id="commands" aria-label="命令を挿入"></div>
-          <div class="editor-zoom" role="group" aria-label="エディタの文字サイズ">
-            <span aria-hidden="true">size</span>
-            <button type="button" id="zoom-out" aria-label="文字を小さくする">−</button>
-            <output id="zoom-value" for="zoom-out zoom-in">100%</output>
-            <button type="button" id="zoom-in" aria-label="文字を大きくする">+</button>
+          <div class="command-row">
+            <div id="commands" aria-label="命令を挿入"></div>
+            <div class="editor-zoom" role="group" aria-label="エディタの文字サイズ">
+              <span aria-hidden="true">size</span>
+              <button type="button" id="zoom-out" aria-label="文字を小さくする">−</button>
+              <output id="zoom-value" for="zoom-out zoom-in">100%</output>
+              <button type="button" id="zoom-in" aria-label="文字を大きくする">+</button>
+            </div>
           </div>
+          <div id="digits" class="digit-row" role="group" aria-label="数字を挿入"></div>
         </div>
         <div class="editor" id="editor">
           <div class="editor-paper" id="editor-paper">

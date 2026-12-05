@@ -241,8 +241,9 @@ button.cell:focus-visible { outline-offset: -2px; }
 
 .console { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
 .console-top, .console-bottom { padding: 8px 10px; gap: 8px; }
-.console-top { flex-wrap: wrap; }
-#commands { display: flex; flex-wrap: wrap; gap: 4px; }
+.console-top { display: grid; }
+.command-row { display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 4px; }
+#commands { display: flex; flex-wrap: nowrap; min-width: 0; gap: 4px; }
 #library { display: grid; min-width: 0; gap: 7px; }
 #commands button {
   padding: 0;
@@ -274,6 +275,8 @@ button.cell:focus-visible { outline-offset: -2px; }
 [data-piece="read"]  { --piece: #69ac98; }
 [data-piece="write"] { --piece: #cd81ab; }
 #commands button[data-piece] { color: var(--piece); }
+.digit-row { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; min-width: 0; }
+.digit-row button { width: 100%; min-width: 0; padding: 0; color: var(--muted); border-color: transparent; font: 15px var(--mono); }
 .editor {
   --editor-zoom: 1;
   --tile: calc(36px * var(--editor-zoom));
@@ -618,5 +621,10 @@ dialog input { accent-color: var(--accent); }
   #sandbox-output-line { padding-inline: 6px; }
   .execution-controls { flex-wrap: wrap; }
   #commands { gap: 0; }
-  #commands button { width: clamp(20px, 5.4vw, 29px); }
+  #commands button { width: clamp(19px, 5.8vw, 28px); font-size: 15px; }
+  .editor-zoom { gap: 1px; padding-inline-start: 2px; }
+  .editor-zoom > span { display: none; }
+  .editor-zoom button { width: 23px; font-size: 15px; }
+  .editor-zoom output { min-width: 3ch; font-size: 11px; }
+  .digit-row { gap: 2px; }
 }

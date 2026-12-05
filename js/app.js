@@ -5,6 +5,29 @@
   const { stages, builtins, functionCategories } = await window.Tape8Stages;
   const byId = id => document.getElementById(id);
   const source = byId("source");
+  let editorSelectionState = { start: 0, end: 0, direction: "none" };
+  function rememberEditorSelection() {
+    editorSelectionState = {
+      start: source.selectionStart,
+      end: source.selectionEnd,
+      direction: source.selectionDirection
+    };
+  }
+  function setEditorSelection(start, end = start, direction = "none") {
+    const limit = source.value.length;
+    editorSelectionState = {
+      start: Math.max(0, Math.min(start, limit)),
+      end: Math.max(0, Math.min(end, limit)),
+      direction
+    };
+    if (document.activeElement === source) {
+      source.setSelectionRange(editorSelectionState.start, editorSelectionState.end, direction);
+    }
+  }
+  function clampEditorSelection() {
+    const { start, end, direction } = editorSelectionState;
+    setEditorSelection(start, end, direction);
+  }
   const copyButton = byId("copy-bf");
   const copyLabel = copyButton.textContent;
   let copyFeedback;
@@ -559,9 +582,8 @@
   function paintEditorSelection(reveal = false) {
     editorSelection.replaceChildren();
     updateFootprintAtCaret();
-    if (document.activeElement !== source || !editorRows.length) return;
-    const start = source.selectionStart;
-    const end = source.selectionEnd;
+    if (!editorRows.length) return;
+    const { start, end, direction } = editorSelectionState;
     const origin = editorPaper.getBoundingClientRect();
     for (const row of editorRows) {
       if (row.end < start || row.start > end) continue;
@@ -575,9 +597,9 @@
       box.style.top = (top - origin.top) + "px";
       if (!isCaret) box.style.width = Math.max(2, right - left) + "px";
       editorSelection.append(box);
-      if (reveal && (source.selectionDirection === "backward" ? start >= row.start : end <= row.end)) {
+      if (reveal && (direction === "backward" ? start >= row.start : end <= row.end)) {
         const viewport = editor.getBoundingClientRect();
-        const x = source.selectionDirection === "backward" ? left : right;
+        const x = direction === "backward" ? left : right;
         if (x < viewport.left + 7) editor.scrollLeft += x - viewport.left - 14;
         if (x > viewport.right - 7) editor.scrollLeft += x - viewport.right + 14;
         if (top < viewport.top) editor.scrollTop += top - viewport.top;
@@ -601,7 +623,7 @@
   }
 
   function selectEditorText(anchor, cursor) {
-    source.setSelectionRange(Math.min(anchor, cursor), Math.max(anchor, cursor), cursor < anchor ? "backward" : "forward");
+    setEditorSelection(Math.min(anchor, cursor), Math.max(anchor, cursor), cursor < anchor ? "backward" : "forward");
     paintEditorSelection();
   }
 
@@ -833,15 +855,15 @@
   }
 
   function updateFootprintAtCaret() {
-    const caret = source.selectionStart;
+    const caret = editorSelectionState.start;
     const row = editorRows.find(row => caret >= row.start && caret <= row.end);
     const pinnedSegment = pinnedCallRange
-      && source.selectionStart === pinnedCallRange.caret
-      && source.selectionEnd === pinnedCallRange.caret
+      && editorSelectionState.start === pinnedCallRange.caret
+      && editorSelectionState.end === pinnedCallRange.caret
       ? editorRows.flatMap(row => row.segments).find(segment =>
         segment.call && segment.start === pinnedCallRange.start && segment.end === pinnedCallRange.end)
       : null;
-    const segment = pinnedSegment ?? (document.activeElement === source && source.selectionEnd === caret
+    const segment = pinnedSegment ?? (document.activeElement === source && editorSelectionState.end === caret
       ? row?.segments.find(segment => segment.call && segment.end === caret) : null);
     const entry = segment && library()[segment.call];
     const key = entry
@@ -1061,6 +1083,7 @@
       const label = name.toLowerCase();
       button.textContent = label;
       button.dataset.piece = name;
+      button.addEventListener("pointerdown", prepareToolbarInput);
       button.addEventListener("pointerenter", event => {
         if (event.pointerType !== "touch") {
           showContract(name);
@@ -1072,14 +1095,13 @@
         pinnedContract = name;
         showContract(name);
         playKeyboardSound();
-        const touch = isTouchInput(event);
-        if (touch) source.blur();
-        const insertionAt = source.selectionStart;
-        insert(" " + label + " ", !touch);
+        releaseEditorForTouch(event);
+        const insertionAt = editorSelectionState.start;
+        insert(" " + label + " ");
         pinnedCallRange = {
           start: insertionAt + 1,
           end: insertionAt + 1 + label.length,
-          caret: source.selectionStart
+          caret: editorSelectionState.start
         };
         updateFootprintAtCaret();
       });
@@ -1224,7 +1246,7 @@
     source.value = inSandbox ? sandbox.draft : record().draft;
     clearTimeout(historyFeedback);
     history.textContent = historyLabel;
-    source.setSelectionRange(0, 0);
+    setEditorSelection(0);
     editor.scrollTop = 0;
     editor.scrollLeft = 0;
     activeCharacter = -1;
@@ -1281,29 +1303,34 @@
           || navigator.maxTouchPoints > 0));
   }
 
-  function insert(text, focusEditor = true) {
-    if (focusEditor) {
-      source.focus({ preventScroll: true });
-      if (document.execCommand?.("insertText", false, text)) return;
-    }
-    const start = source.selectionStart;
-    const end = source.selectionEnd;
+  function prepareToolbarInput(event) {
+    if (document.activeElement !== source) return;
+    rememberEditorSelection();
+    if (event.pointerType === "touch") source.blur();
+    else event.preventDefault();
+  }
+
+  function releaseEditorForTouch(event) {
+    if (!isTouchInput(event) || document.activeElement !== source) return;
+    rememberEditorSelection();
+    source.blur();
+  }
+
+  function insert(text) {
+    if (document.activeElement === source && document.execCommand?.("insertText", false, text)) return;
+    const { start, end } = editorSelectionState;
     source.value = source.value.slice(0, start) + text + source.value.slice(end);
-    source.setSelectionRange(start + text.length, start + text.length);
+    setEditorSelection(start + text.length);
     edited();
   }
 
-  function deleteBackward(focusEditor = true) {
-    if (focusEditor) {
-      source.focus({ preventScroll: true });
-      if (document.execCommand?.("delete")) return;
-    }
-    const start = source.selectionStart;
-    const end = source.selectionEnd;
+  function deleteBackward() {
+    const { start, end } = editorSelectionState;
     if (start === end && start === 0) return;
+    if (document.activeElement === source && document.execCommand?.("delete")) return;
     const deleteFrom = start === end ? start - 1 : start;
     source.value = source.value.slice(0, deleteFrom) + source.value.slice(end);
-    source.setSelectionRange(deleteFrom, deleteFrom);
+    setEditorSelection(deleteFrom);
     edited();
   }
 
@@ -1315,6 +1342,7 @@
     editor.inert = locked;
     source.readOnly = locked;
     for (const button of byId("commands").querySelectorAll("button")) button.disabled = locked;
+    for (const button of byId("digits").querySelectorAll("button")) button.disabled = locked;
     for (const button of libraryShelf.querySelectorAll("button")) button.disabled = locked;
     pauseCaseButton.hidden = !casePlayback;
     pauseCaseButton.disabled = !casePlayback;
@@ -1645,14 +1673,11 @@
     button.type = "button";
     button.textContent = op;
     button.dataset.piece = pieceKinds[op];
-    button.addEventListener("pointerdown", event => {
-      if (event.pointerType === "touch") source.blur();
-    });
+    button.addEventListener("pointerdown", prepareToolbarInput);
     button.addEventListener("click", event => {
-      const touch = isTouchInput(event);
-      if (touch) source.blur();
+      releaseEditorForTouch(event);
       playKeyboardSound();
-      insert(op, !touch);
+      insert(op);
     });
     byId("commands").append(button);
   }
@@ -1663,16 +1688,27 @@
   backspaceButton.dataset.action = "backspace";
   backspaceButton.setAttribute("aria-label", "Backspace");
   backspaceButton.title = "Backspace · カーソル前を削除";
-  backspaceButton.addEventListener("pointerdown", event => {
-    if (event.pointerType === "touch") source.blur();
-  });
+  backspaceButton.addEventListener("pointerdown", prepareToolbarInput);
   backspaceButton.addEventListener("click", event => {
-    const touch = isTouchInput(event);
-    if (touch) source.blur();
+    releaseEditorForTouch(event);
     playKeyboardSound();
-    deleteBackward(!touch);
+    deleteBackward();
   });
   byId("commands").append(backspaceButton);
+
+  for (const digit of "0123456789") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = digit;
+    button.setAttribute("aria-label", digit + " を挿入");
+    button.addEventListener("pointerdown", prepareToolbarInput);
+    button.addEventListener("click", event => {
+      releaseEditorForTouch(event);
+      playKeyboardSound();
+      insert(digit);
+    });
+    byId("digits").append(button);
+  }
 
   for (let index = 0; index < 14; index++) {
     const spark = document.createElement("span");
@@ -1899,23 +1935,40 @@
     const latest = record().solutions.at(-1);
     if (latest === undefined) return;
     source.value = latest;
+    clampEditorSelection();
     edited();
     clearTimeout(historyFeedback);
     history.textContent = "✓ 読み込み";
     historyFeedback = setTimeout(() => { history.textContent = historyLabel; }, 1300);
   });
   source.addEventListener("input", () => {
+    rememberEditorSelection();
     edited();
     paintEditorSelection(true);
   });
-  source.addEventListener("focus", () => paintEditorSelection(true));
-  source.addEventListener("blur", () => paintEditorSelection());
-  source.addEventListener("select", () => paintEditorSelection());
-  source.addEventListener("keyup", () => paintEditorSelection(true));
+  source.addEventListener("focus", () => {
+    const { start, end, direction } = editorSelectionState;
+    setEditorSelection(start, end, direction);
+    paintEditorSelection(true);
+  });
+  source.addEventListener("blur", () => {
+    rememberEditorSelection();
+    paintEditorSelection();
+  });
+  source.addEventListener("select", () => {
+    if (document.activeElement !== source) return;
+    rememberEditorSelection();
+    paintEditorSelection();
+  });
+  source.addEventListener("keyup", () => {
+    rememberEditorSelection();
+    paintEditorSelection(true);
+  });
   document.addEventListener("selectionchange", () => {
     if (document.activeElement !== source) return;
+    rememberEditorSelection();
     if (pinnedCallRange
-      && (source.selectionStart !== pinnedCallRange.caret || source.selectionEnd !== pinnedCallRange.caret)) {
+      && (editorSelectionState.start !== pinnedCallRange.caret || editorSelectionState.end !== pinnedCallRange.caret)) {
       pinnedCallRange = null;
     }
     paintEditorSelection();
@@ -1925,7 +1978,7 @@
     event.preventDefault();
     const cursor = editorOffset(event.clientX, event.clientY);
     mouseAnchor = event.shiftKey
-      ? (source.selectionDirection === "backward" ? source.selectionEnd : source.selectionStart)
+      ? (editorSelectionState.direction === "backward" ? editorSelectionState.end : editorSelectionState.start)
       : cursor;
     source.focus({ preventScroll: true });
     source.setPointerCapture(event.pointerId);
@@ -1938,7 +1991,7 @@
   });
   source.addEventListener("lostpointercapture", () => { mouseAnchor = undefined; });
   source.addEventListener("click", event => {
-    if (event.pointerType !== "touch") return;
+    if (!isTouchInput(event)) return;
     const cursor = editorOffset(event.clientX, event.clientY);
     selectEditorText(cursor, cursor);
   });

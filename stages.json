@@ -19,13 +19,21 @@
       "tests": { "kind": "example", "start": [0], "goal": [255] }
     },
     {
-      "id": "intro-minus",
-      "label": "Repeat?",
+      "id": "intro-repeat2",
+      "label": "Repeat Repeat",
       "target": 1,
       "commands": "-",
       "rule": "セル0の値を255にする",
       "hint": "「-」を実行すると、現在のセルの値が1減ります。セルの値は256で一周するので、0から1を引くと255になります。",
-      "tests": { "kind": "example", "start": [0], "goal": [255] }
+      "tests": {
+        "kind": "example",
+        "start": [
+          0
+        ],
+        "goal": [
+          255
+        ]
+      }
     },
     {
       "id": "intro-io",
