@@ -1260,7 +1260,7 @@
     byId("goal-line").hidden = inSandbox || stage.tests[0].goal === null;
     for (const command of byId("commands").children) {
       command.hidden = !inSandbox && Boolean(stage.commands)
-        && command.dataset.action !== "backspace" && !stage.commands.includes(command.textContent);
+        && !command.dataset.action && !stage.commands.includes(command.textContent);
     }
     footprintKey = "";
     footprintAtCaret = [];
@@ -1332,6 +1332,14 @@
     source.value = source.value.slice(0, deleteFrom) + source.value.slice(end);
     setEditorSelection(deleteFrom);
     edited();
+  }
+
+  function moveEditorCursor(direction) {
+    const { start, end } = editorSelectionState;
+    const position = start !== end ? (direction < 0 ? start : end) : start + direction;
+    setEditorSelection(position);
+    if (pinnedCallRange && editorSelectionState.start !== pinnedCallRange.caret) pinnedCallRange = null;
+    paintEditorSelection(true);
   }
 
   function setPlayback(next) {
@@ -1695,6 +1703,22 @@
     deleteBackward();
   });
   byId("commands").append(backspaceButton);
+
+  for (const [symbol, direction, label] of [["←", -1, "カーソルを左へ"], ["→", 1, "カーソルを右へ"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = symbol;
+    button.dataset.action = direction < 0 ? "cursor-left" : "cursor-right";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.addEventListener("pointerdown", prepareToolbarInput);
+    button.addEventListener("click", event => {
+      releaseEditorForTouch(event);
+      playKeyboardSound();
+      moveEditorCursor(direction);
+    });
+    byId("commands").append(button);
+  }
 
   for (const digit of "0123456789") {
     const button = document.createElement("button");
